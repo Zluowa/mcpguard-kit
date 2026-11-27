@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Zluowa/mcpguard-kit",
+  "title": "MCPGuard — MCP Config & AI Agent Rules Security Auditor",
+  "description": "Zero-LLM deterministic security auditor for MCP configs, SKILL.md rules, and agent budgets.",
+  "version": "1.3.0",
+  "websiteUrl": "https://github.com/Zluowa/mcpguard-kit",
+  "repository": {
+    "url": "https://github.com/Zluowa/mcpguard-kit",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.apify.com/?actors=zluowa~mcpguard-security-auditor"
+    }
+  ]
+}
