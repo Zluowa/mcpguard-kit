@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ai-agent-budget-guard
+  namespace: ai-agents
+  labels:
+    app: mcpguard-loopbreaker
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: mcpguard
+              image: node:24-alpine
+              command:
+                - node
+                - /opt/mcpguard/cli/mcpguard.mjs
+                - circuit-break
+                - /var/log/agent/runs.jsonl
+                - --max-usd
+                - "5.00"
+                - --max-pingpong
+                - "4"
+                - --window-sec
+                - "300"
+              resources:
+                requests:
+                  cpu: "50m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "200m"
+                  memory: "128Mi"
+              volumeMounts:
+                - name: agent-logs
+                  mountPath: /var/log/agent
+                  readOnly: true
+                - name: mcpguard-kit
+                  mountPath: /opt/mcpguard
+                  readOnly: true
+          volumes:
+            - name: agent-logs
+              persistentVolumeClaim:
+                claimName: agent-logs-pvc
+            - name: mcpguard-kit
+              configMap:
+                name: mcpguard-kit

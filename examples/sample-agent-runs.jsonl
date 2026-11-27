@@ -1,0 +1,8 @@
+{"at":"2026-11-26T03:15:00Z","agent":"builder","model":"gemini-4-neon","eventType":"life:pulse","tokens":769785,"costUsd":0.3840,"externalArtifact":"ENVIRONMENT.md"}
+{"at":"2026-11-26T03:17:00Z","agent":"auditor","model":"gemini-4-neon","eventType":"life:pulse","tokens":545070,"costUsd":0.3395,"externalArtifact":"bounty-audit-report.md"}
+{"at":"2026-11-26T03:20:00Z","agent":"scout","model":"gemini-4-neon","eventType":"life:pulse","tokens":980000,"costUsd":0.8600,"externalArtifact":"OPPORTUNITY_SCAN.md"}
+{"at":"2026-11-26T03:22:10Z","agent":"builder","model":"gemini-4-neon","eventType":"room:message","tokens":1189366,"costUsd":0.5818}
+{"at":"2026-11-26T03:22:55Z","agent":"auditor","model":"gemini-4-neon","eventType":"room:message","tokens":1221026,"costUsd":0.6905}
+{"at":"2026-11-26T03:23:40Z","agent":"builder","model":"gemini-4-neon","eventType":"room:message","tokens":1108279,"costUsd":0.9764}
+{"at":"2026-11-26T03:24:25Z","agent":"auditor","model":"gemini-4-neon","eventType":"room:message","tokens":1254000,"costUsd":0.6700}
+{"at":"2026-11-26T03:25:10Z","agent":"builder","model":"gemini-4-neon","eventType":"life:pulse","tokens":1475270,"costUsd":1.5200}

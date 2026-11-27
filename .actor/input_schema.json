@@ -1,0 +1,135 @@
+{
+  "title": "MCPGuard Security & Circuit-Breaker Input",
+  "description": "Deterministic zero-LLM security auditing for MCP JSON/JSONC configs, AI agent rules/SKILL.md backdoors, unified repo bundles, and agent token-budget/loop circuit breaking. Invalid or oversized (>1 MiB) inputs fail before charging.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "action": {
+      "title": "Audit Action",
+      "type": "string",
+      "description": "Choose which deterministic engine to run: audit-mcp ($0.02), audit-rules ($0.02), audit-repo-bundle ($0.04), or circuit-break ($0.01). Platform start event is $0.001 (includes 5s free compute).",
+      "enum": [
+        "audit-mcp",
+        "audit-rules",
+        "audit-repo-bundle",
+        "circuit-break"
+      ],
+      "enumTitles": [
+        "Audit MCP Config (JSON/JSONC)",
+        "Audit Agent Rules / SKILL.md",
+        "Audit Unified Repo Bundle (MCP + Rules)",
+        "Evaluate Agent Budget & Loop Circuit Breaker"
+      ],
+      "default": "audit-mcp",
+      "prefill": "audit-mcp",
+      "editor": "select"
+    },
+    "mcpConfig": {
+      "title": "MCP Config (JSON/JSONC String)",
+      "type": "string",
+      "description": "Required for action=audit-mcp. Paste raw mcp.json, claude_desktop_config.json, .cursor/mcp.json, or JSONC string (API callers may also pass a JSON object).",
+      "editor": "textarea",
+      "prefill": "{\n  \"mcpServers\": {\n    \"demo\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@modelcontextprotocol/server-memory@1.0.0\"]\n    }\n  }\n}"
+    },
+    "sourceName": {
+      "title": "MCP Config Source Name",
+      "type": "string",
+      "description": "Optional filename label used in audit-mcp findings and SARIF locations.",
+      "default": "mcp.json",
+      "editor": "textfield"
+    },
+    "rulesContent": {
+      "title": "Agent Rules / SKILL.md Content",
+      "type": "string",
+      "description": "Required for action=audit-rules. Raw UTF-8 text of AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, or SKILL.md.",
+      "editor": "textarea"
+    },
+    "fileName": {
+      "title": "Rules File Name",
+      "type": "string",
+      "description": "Optional filename label for action=audit-rules.",
+      "default": "AGENTS.md",
+      "editor": "textfield"
+    },
+    "mcpConfigs": {
+      "title": "MCP Configs Array (Repo Bundle)",
+      "type": "array",
+      "description": "Used by action=audit-repo-bundle. Array of { path, content } items (JSON/JSONC string or object). Combined file limit: 100 files / 1 MiB.",
+      "editor": "json"
+    },
+    "rulesFiles": {
+      "title": "Rules Files Array (Repo Bundle)",
+      "type": "array",
+      "description": "Used by action=audit-repo-bundle. Array of { path, content } UTF-8 rules/SKILL.md files. Combined file limit: 100 files / 1 MiB.",
+      "editor": "json"
+    },
+    "targetName": {
+      "title": "Repo Bundle Target Name",
+      "type": "string",
+      "description": "Optional repository or PR name label for action=audit-repo-bundle.",
+      "default": "repo-bundle",
+      "editor": "textfield"
+    },
+    "rawLog": {
+      "title": "Agent Run Log (JSONL or JSON Array String)",
+      "type": "string",
+      "description": "Used by action=circuit-break (alternative to records array). JSONL or JSON array of agent turn events.",
+      "editor": "textarea"
+    },
+    "records": {
+      "title": "Agent Run Records (JSON Array)",
+      "type": "array",
+      "description": "Used by action=circuit-break (alternative to rawLog). Array of agent turn records with tokens, costUsd, agent, ts/at, eventType.",
+      "editor": "json"
+    },
+    "maxTokens": {
+      "title": "Max Token Cap (Optional)",
+      "type": "integer",
+      "description": "Optional. For audit-rules / audit-repo-bundle: Context Bloat warning threshold (defaults to 4000 when omitted). For circuit-break: optional hard token cap (unlimited when omitted so normal runs are never false-tripped).",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "maxUsd": {
+      "title": "Max USD Budget (Circuit Breaker)",
+      "type": "number",
+      "description": "Hard USD spend cap for action=circuit-break (default 5.0).",
+      "default": 5,
+      "minimum": 0
+    },
+    "maxPingPong": {
+      "title": "Max Zero-Output Ping-Pong Wakes",
+      "type": "integer",
+      "description": "Maximum allowed consecutive zero-revenue/zero-artifact wake events inside pingPongWindowSec before tripping exitCode=3.",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "pingPongWindowSec": {
+      "title": "Ping-Pong Sliding Window (Seconds)",
+      "type": "integer",
+      "description": "Sliding window duration in seconds for ping-pong storm detection (default 300).",
+      "default": 300,
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "includeSarif": {
+      "title": "Include SARIF 2.1.0 Output",
+      "type": "boolean",
+      "description": "Attach a GitHub Code Scanning compatible SARIF 2.1.0 report for audit-mcp, audit-rules, or audit-repo-bundle.",
+      "default": false
+    },
+    "includeMarkdown": {
+      "title": "Include PR Markdown Summary",
+      "type": "boolean",
+      "description": "Attach a ready-to-post GitHub PR Markdown report (action=audit-repo-bundle).",
+      "default": false
+    },
+    "includeSanitized": {
+      "title": "Include Sanitized Output",
+      "type": "boolean",
+      "description": "Attach secret-redacted MCP config (audit-mcp) or invisibles-stripped rules text (audit-rules).",
+      "default": false
+    }
+  },
+  "required": ["action"]
+}

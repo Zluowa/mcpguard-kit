@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "rewrites": [
+    { "source": "/", "destination": "/api/index.mjs" },
+    { "source": "/health", "destination": "/api/index.mjs" },
+    { "source": "/api/health", "destination": "/api/index.mjs" },
+    { "source": "/.well-known/x402", "destination": "/api/index.mjs" },
+    { "source": "/openapi.json", "destination": "/api/index.mjs" },
+    { "source": "/llms.txt", "destination": "/api/index.mjs" },
+    { "source": "/api/v1/:path*", "destination": "/api/index.mjs" },
+    { "source": "/(.*)", "destination": "/api/index.mjs" }
+  ]
+}

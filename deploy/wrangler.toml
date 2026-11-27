@@ -1,0 +1,10 @@
+name = "mcpguard-edge-api"
+main = "cloudflare-worker.mjs"
+compatibility_date = "2026-11-01"
+
+# Free public mode by default. To enable x402 Base USDC per-call monetization:
+#   npx wrangler secret put X402_PAY_TO
+#   npx wrangler secret put X402_FACILITATOR_URL
+[vars]
+X402_AMOUNT_USDC = "100000"
+X402_NETWORK = "eip155:8453"

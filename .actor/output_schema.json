@@ -1,0 +1,17 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "MCPGuard Security Audit Output",
+  "description": "Structured deterministic audit verdict, 0-100 Security Score, findings, optional SARIF 2.1.0 / Markdown / sanitized artifacts, and PPE billing metadata.",
+  "properties": {
+    "overview": {
+      "type": "string",
+      "title": "Dataset Audit Results",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "fullReport": {
+      "type": "string",
+      "title": "Full JSON Output Record",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT"
+    }
+  }
+}

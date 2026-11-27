@@ -1,0 +1,31 @@
+{
+  "minimalMaxTotalChargeUsd": 0.05,
+  "events": {
+    "apify-actor-start": {
+      "eventTitle": "Actor Start (Platform Auto-Charged)",
+      "eventDescription": "Synthetic start event billed automatically by Apify to cover the first 5 seconds of platform compute. Never manually charged by actor code.",
+      "eventPriceUsd": 0.001
+    },
+    "mcp-config-audit": {
+      "eventTitle": "MCP Config Security Audit",
+      "eventDescription": "Charged once per valid MCP JSON/JSONC configuration audit (secrets, Docker/FS scopes, unpinned npx/uvx, optional SARIF 2.1.0 & sanitization). Never charged on invalid or oversized input.",
+      "eventPriceUsd": 0.02
+    },
+    "agent-rules-audit": {
+      "eventTitle": "AI Agent Rules / SKILL.md Audit",
+      "eventDescription": "Charged once per valid AGENTS.md / CLAUDE.md / .cursorrules / SKILL.md scan (Unicode Tag steganography, Bidi Trojan Source, shell payloads, Context Tax, optional SARIF 2.1.0 & sanitization).",
+      "eventPriceUsd": 0.02
+    },
+    "repo-bundle-audit": {
+      "eventTitle": "Unified Repo Bundle Security Audit (Primary)",
+      "eventDescription": "Primary event. Charged once per valid multi-file bundle (up to 100 MCP configs + Agent Rules/SKILL.md files) returning unified 0-100 Security Score, Grade A-F, findings, optional SARIF 2.1.0 & GitHub PR Markdown.",
+      "eventPriceUsd": 0.04,
+      "isPrimaryEvent": true
+    },
+    "circuit-breaker-eval": {
+      "eventTitle": "Agent Budget & Loop Circuit Breaker",
+      "eventDescription": "Charged once per valid JSON/JSONL agent run-log evaluation checking hard USD/token caps and ping-pong wake storms.",
+      "eventPriceUsd": 0.01
+    }
+  }
+}

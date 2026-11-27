@@ -1,0 +1,48 @@
+name: MCPGuard 3-in-1 AI Agent Security & Budget Gate
+
+on:
+  pull_request:
+    paths:
+      - '**/*mcp*.json'
+      - '.cursor/**'
+      - '.cursorrules'
+      - '.vscode/mcp.json'
+      - 'claude_desktop_config.json'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.md'
+      - '**/SKILL.md'
+      - '.github/copilot-instructions.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  mcpguard-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run full zero-dependency test suite
+        run: npm test
+
+      - name: Audit entire repository (MCP configs + Agent Rules/SKILL.md) & emit unified SARIF 2.1.0
+        run: |
+          node cli/mcpguard.mjs audit-repo . --max-tokens 4000 --sarif > mcpguard-repo.sarif
+
+      - name: Publish PR Markdown Security Summary
+        if: always()
+        run: |
+          node cli/mcpguard.mjs audit-repo . --max-tokens 4000 --markdown >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload Unified SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: mcpguard-repo.sarif
+          category: mcpguard-repo

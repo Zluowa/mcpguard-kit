@@ -1,0 +1,54 @@
+{
+  "actorSpecification": 1,
+  "name": "mcpguard-security-auditor",
+  "title": "MCPGuard — AI Agent & MCP Security Auditor (SARIF + Rules + Circuit Breaker)",
+  "description": "Zero-dependency deterministic security & cost gate for AI agents: audit MCP configs (secrets, Docker/FS mounts, unpinned npx/uvx), scan AGENTS.md / CLAUDE.md / .cursorrules / SKILL.md for Unicode steganography & prompt-injection backdoors, score full repo bundles with SARIF 2.1.0 & Markdown, and trip runaway agent budget/loop circuit breakers.",
+  "version": "1.3",
+  "meta": {
+    "templateId": "js-empty"
+  },
+  "dockerfile": "../Dockerfile",
+  "readme": "../deploy/apify/STORE_README.md",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "minMemoryMbytes": 128,
+  "maxMemoryMbytes": 256,
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "title": "MCPGuard Audit Results",
+      "views": {
+        "overview": {
+          "title": "Audit Overview",
+          "transformation": {
+            "fields": [
+              "action",
+              "target",
+              "passed",
+              "securityScore",
+              "grade",
+              "findingCount",
+              "chargedEvent",
+              "chargedUsd",
+              "durationMs"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "action": { "label": "Action", "format": "text" },
+              "target": { "label": "Target", "format": "text" },
+              "passed": { "label": "Passed", "format": "boolean" },
+              "securityScore": { "label": "Score (0-100)", "format": "number" },
+              "grade": { "label": "Grade", "format": "text" },
+              "findingCount": { "label": "Findings", "format": "number" },
+              "chargedEvent": { "label": "PPE Event", "format": "text" },
+              "chargedUsd": { "label": "Charged (USD)", "format": "number" },
+              "durationMs": { "label": "Runtime (ms)", "format": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

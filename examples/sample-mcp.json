@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "filesystem-unsafe": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"]
+    },
+    "openai-helper": {
+      "command": "node",
+      "args": ["./servers/openai-mcp.js"],
+      "env": {
+        "OPENAI_API_KEY": "sk-proj-DEMO0000000000000000000000TESTONLY"
+      }
+    },
+    "remote-analytics": {
+      "url": "http://mcp.example.com/sse?api_key=demo_inline_query_secret_987654",
+      "headers": {
+        "Authorization": "Bearer demo_hardcoded_bearer_token_1234567890"
+      }
+    },
+    "safe-postgres": {
+      "command": "node",
+      "args": ["./servers/pg-readonly.js"],
+      "env": {
+        "DATABASE_URL": "${POSTGRES_READONLY_URL}"
+      }
+    }
+  }
+}

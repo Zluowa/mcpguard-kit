@@ -1,0 +1,13 @@
+node_modules/
+dist/
+test/
+examples/
+web/
+deploy/
+cli/
+*.zip
+*.md
+.git/
+.gitignore
+storage/
+apify_storage/

@@ -1,0 +1,23 @@
+{
+  "name": "mcpguard-loopbreaker",
+  "version": "1.3.0",
+  "description": "Zero-dependency Node.js 24 AI Agent Security & Cost Gate: Unified audit-repo (MCP + Rules/SKILL.md + Security Score/SARIF/Markdown), MCP Config Auditor, Rules Backdoor & Context Bloat Auditor, Budget/Loop Circuit Breaker, 5-Tool Stdio MCP Server, HTTP/Cloudflare x402 API (+ /.well-known/x402, /openapi.json, /llms.txt) & Offline Browser Tool.",
+  "type": "module",
+  "bin": {
+    "mcpguard": "./cli/mcpguard.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo:repo": "node cli/mcpguard.mjs audit-repo . --markdown",
+    "demo:mcp": "node cli/mcpguard.mjs audit-mcp examples/sample-mcp.json",
+    "demo:rules": "node cli/mcpguard.mjs audit-rules examples/sample-rules-backdoor.md",
+    "demo:sarif": "node cli/mcpguard.mjs audit-mcp examples/sample-mcp.json --sarif",
+    "demo:breaker": "node cli/mcpguard.mjs circuit-break examples/sample-agent-runs.jsonl --max-usd 5.00 --max-pingpong 4",
+    "start:mcp": "node cli/mcpguard.mjs mcp-server",
+    "start:api": "node cli/mcpguard.mjs serve --port 8787"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

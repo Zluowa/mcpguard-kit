@@ -1,0 +1,68 @@
+name: 'MCPGuard — AI Agent & MCP Security Gate (SARIF)'
+description: 'Zero-dependency security & Context Tax audit for MCP configs, AGENTS.md, CLAUDE.md, .cursorrules & SKILL.md with SARIF 2.1.0 & PR summaries.'
+author: 'MCPGuard'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  target:
+    description: 'Repository path or subdirectory to audit.'
+    required: false
+    default: '.'
+  max-tokens:
+    description: 'Maximum recommended estimated token budget per Agent rules file before flagging Context Tax bloat.'
+    required: false
+    default: '4000'
+  sarif-file:
+    description: 'Output path for unified GitHub Code Scanning SARIF 2.1.0 report.'
+    required: false
+    default: 'mcpguard-repo.sarif'
+  fail-on-findings:
+    description: 'Fail the workflow step when HIGH or CRITICAL findings are detected (true/false).'
+    required: false
+    default: 'true'
+  write-step-summary:
+    description: 'Append the Markdown Security Scorecard to GITHUB_STEP_SUMMARY (true/false).'
+    required: false
+    default: 'true'
+
+outputs:
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 report.'
+    value: ${{ inputs.sarif-file }}
+  exit-code:
+    description: 'Numeric exit code from mcpguard audit-repo (0 = clean, 1 = HIGH/CRITICAL findings).'
+    value: ${{ steps.audit.outputs.exit-code }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run MCPGuard unified repository audit
+      id: audit
+      shell: bash
+      env:
+        TARGET_DIR: ${{ inputs.target }}
+        MAX_TOKENS: ${{ inputs.max-tokens }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        WRITE_SUMMARY: ${{ inputs.write-step-summary }}
+      run: |
+        set +e
+        node "${{ github.action_path }}/cli/mcpguard.mjs" audit-repo "$TARGET_DIR" --max-tokens "$MAX_TOKENS" --sarif > "$SARIF_FILE"
+        AUDIT_EXIT=$?
+        echo "exit-code=$AUDIT_EXIT" >> "$GITHUB_OUTPUT"
+
+        if [ "$WRITE_SUMMARY" = "true" ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
+          node "${{ github.action_path }}/cli/mcpguard.mjs" audit-repo "$TARGET_DIR" --max-tokens "$MAX_TOKENS" --markdown >> "$GITHUB_STEP_SUMMARY" || true
+          {
+            echo ""
+            echo "---"
+            echo "_Need on-demand cloud or MCP agent auditing (Claude / Cursor / VS Code) without local Node setup? Run **MCPGuard Security Auditor** via Apify Store / \`mcp.apify.com\`._"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ "$FAIL_ON_FINDINGS" = "true" ] && [ "$AUDIT_EXIT" -ne 0 ]; then
+          exit "$AUDIT_EXIT"
+        fi
+        exit 0
