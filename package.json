@@ -6,6 +6,23 @@
   "bin": {
     "mcpguard": "./cli/mcpguard.mjs"
   },
+  "files": [
+    "cli/",
+    "src/",
+    "deploy/k8s-job-guard.yaml",
+    "action.yml",
+    "glama.json",
+    "server.json",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zluowa/mcpguard-kit.git"
+  },
+  "homepage": "https://github.com/Zluowa/mcpguard-kit#readme",
+  "bugs": {
+    "url": "https://github.com/Zluowa/mcpguard-kit/issues"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "demo:repo": "node cli/mcpguard.mjs audit-repo . --markdown",

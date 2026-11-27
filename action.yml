@@ -1,5 +1,5 @@
 name: 'MCPGuard — AI Agent & MCP Security Gate (SARIF)'
-description: 'Zero-dependency security & Context Tax audit for MCP configs, AGENTS.md, CLAUDE.md, .cursorrules & SKILL.md with SARIF 2.1.0 & PR summaries.'
+description: 'Zero-dependency MCP and AI rules security audit with SARIF 2.1.0, Context Tax scoring, and pull-request summaries.'
 author: 'MCPGuard'
 branding:
   icon: 'shield'
