@@ -48,7 +48,7 @@ export const SUPPORTED_POST_ROUTES = new Set([
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, PAYMENT-SIGNATURE, X-PAYMENT',
   'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
 };
@@ -271,6 +271,21 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/.well-known/402index-verify.txt') {
+      const verifyHash = String(
+        env?.INDEX402_VERIFY_HASH ||
+          (hostHeader.toLowerCase().includes('mcpguard-x402-api.vercel.app')
+            ? 'daab775a32a14abc8133181021b6ac530d75e72b43316023255b29262052a5dd'
+            : '')
+      ).trim();
+      if (verifyHash) {
+        sendText(res, 200, verifyHash);
+        return;
+      }
+      sendJson(res, 404, { error: 'Not Found' });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/') {
       sendJson(res, 200, {
         service: 'mcpguard-loopbreaker',
@@ -291,6 +306,69 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
           'POST /api/v1/circuit-break',
         ],
       });
+      return;
+    }
+
+    // Aegis / x402 directory compatibility: allow GET/HEAD probing on paid POST routes without ever settling
+    if ((req.method === 'GET' || req.method === 'HEAD') && SUPPORTED_POST_ROUTES.has(pathname)) {
+      const sigHeader = getHeader(req, 'payment-signature') || getHeader(req, 'x-payment');
+      if (sigHeader || !payTo) {
+        const headers = { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS, Allow: 'POST' };
+        if (req.method === 'HEAD') {
+          res.writeHead(405, headers);
+          res.end();
+          return;
+        }
+        sendJson(
+          res,
+          405,
+          {
+            error: 'Method Not Allowed',
+            reason: sigHeader
+              ? 'Paid execution requires POST with a JSON body. Payment signature was NOT verified or settled.'
+              : 'Use POST with a JSON body to invoke this endpoint.',
+            method: 'POST',
+            allowedMethod: 'POST',
+          },
+          { Allow: 'POST' }
+        );
+        return;
+      }
+
+      const resourceUrl = resolveCanonicalResourceUrl(pathname, {
+        hostHeader,
+        forwardedProto,
+        publicBaseUrl,
+      });
+      const bazaarExt = buildBazaarExtension(pathname);
+      const challenge = buildX402PaymentRequired({
+        recipientAddress: payTo,
+        amountUsdcAtomic: amountUsdc,
+        network,
+        resource: resourceUrl,
+        description: `MCPGuard Security API ${pathname}`,
+        extensions: bazaarExt,
+      });
+      const extraHeaders = {
+        'PAYMENT-REQUIRED': challenge.headers['PAYMENT-REQUIRED'],
+        Allow: 'POST',
+      };
+      if (req.method === 'HEAD') {
+        res.writeHead(402, { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS, ...extraHeaders });
+        res.end();
+        return;
+      }
+      sendJson(
+        res,
+        402,
+        {
+          ...buildPayApiCompatible402Body(challenge.payload, 'Payment Required'),
+          method: 'POST',
+          allowedMethod: 'POST',
+          exampleBody: bazaarExt?.bazaar?.info?.input?.body ?? {},
+        },
+        extraHeaders
+      );
       return;
     }
 
