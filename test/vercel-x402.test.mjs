@@ -197,3 +197,68 @@ test('vercel-x402: pack-vercel.mjs produces a self-contained runnable Vercel dep
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
 });
+
+test('vercel-x402: Aegis GET/HEAD probes return 402 + Allow: POST without settling, signed GET/HEAD returns 405 before /verify', async () => {
+  let facCalls = 0;
+  const handler = createVercelHandler(
+    {
+      X402_PAY_TO: TEST_PAY_TO,
+      X402_FACILITATOR_URL: 'https://facilitator.test',
+      PUBLIC_BASE_URL: 'https://mcpguard-x402-api.vercel.app',
+    },
+    {
+      fetchImpl: async () => {
+        facCalls++;
+        throw new Error('Facilitator must NEVER be called on GET/HEAD');
+      },
+    }
+  );
+
+  await withServer(handler, async (base) => {
+    // 1. Unsigned GET on paid POST route -> 402 + PAYMENT-REQUIRED + Allow: POST + exampleBody
+    const rGet = await fetch(`${base}/api/v1/audit-mcp`, { method: 'GET' });
+    assert.equal(rGet.status, 402);
+    assert.equal(rGet.headers.get('allow'), 'POST');
+    const prHdr = rGet.headers.get('payment-required');
+    assert.ok(prHdr);
+    const decoded = JSON.parse(fromBase64Utf8(prHdr));
+    assert.equal(decoded.x402Version, 2);
+    assert.equal(decoded.accepts[0].amount, '5000');
+    const body = await rGet.json();
+    assert.equal(body.method, 'POST');
+    assert.ok(body.exampleBody && typeof body.exampleBody === 'object');
+
+    // 2. Unsigned HEAD on paid POST route -> 402 + PAYMENT-REQUIRED + Allow: POST (empty body)
+    const rHead = await fetch(`${base}/api/v1/audit-repo-bundle`, { method: 'HEAD' });
+    assert.equal(rHead.status, 402);
+    assert.equal(rHead.headers.get('allow'), 'POST');
+    assert.ok(rHead.headers.get('payment-required'));
+
+    // 3. Signed GET/HEAD -> 405 Method Not Allowed, ZERO facilitator calls
+    const fakeSig = toBase64Utf8(JSON.stringify({ x402Version: 2, payload: { sig: '0xabc' } }));
+    const rSignedGet = await fetch(`${base}/api/v1/audit-mcp`, {
+      method: 'GET',
+      headers: { 'PAYMENT-SIGNATURE': fakeSig },
+    });
+    assert.equal(rSignedGet.status, 405);
+    assert.equal(rSignedGet.headers.get('allow'), 'POST');
+
+    const rSignedHead = await fetch(`${base}/api/v1/audit-mcp`, {
+      method: 'HEAD',
+      headers: { 'X-PAYMENT': fakeSig },
+    });
+    assert.equal(rSignedHead.status, 405);
+    assert.equal(facCalls, 0);
+
+    // 4. Unknown route GET still returns 404
+    const rUnknown = await fetch(`${base}/api/v1/does-not-exist`, { method: 'GET' });
+    assert.equal(rUnknown.status, 404);
+
+    // 5. 402index.io domain claim verification endpoint returns exact hash for production host
+    const rClaim = await fetch(`${base}/.well-known/402index-verify.txt`, {
+      headers: { 'x-forwarded-host': 'mcpguard-x402-api.vercel.app' },
+    });
+    assert.equal(rClaim.status, 200);
+    assert.equal(await rClaim.text(), 'daab775a32a14abc8133181021b6ac530d75e72b43316023255b29262052a5dd');
+  });
+});
