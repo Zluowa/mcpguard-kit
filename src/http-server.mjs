@@ -31,6 +31,7 @@ import {
   buildX402DiscoveryManifest,
   buildOpenApiSpec,
   buildLlmsTxt,
+  buildBazaarExtension,
 } from './discovery.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,7 +75,7 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, PAYMENT-SIGNATURE, X-PAYMENT',
     'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
     ...extraHeaders,
@@ -276,6 +277,82 @@ export function createApiHandler(opts = {}) {
           'POST /api/v1/circuit-break',
         ],
       });
+      return;
+    }
+
+    // Aegis / x402 directory compatibility: allow GET/HEAD probing on paid POST routes without ever settling
+    if ((req.method === 'GET' || req.method === 'HEAD') && SUPPORTED_POST_ROUTES.has(pathname)) {
+      const sigHeader = req.headers['payment-signature'] || req.headers['x-payment'];
+      if (sigHeader || !opts.x402PayTo) {
+        if (req.method === 'HEAD') {
+          res.writeHead(405, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+            Allow: 'POST',
+          });
+          res.end();
+          return;
+        }
+        sendJson(
+          res,
+          405,
+          {
+            error: 'Method Not Allowed',
+            reason: sigHeader
+              ? 'Paid execution requires POST with a JSON body. Payment signature was NOT verified or settled.'
+              : 'Use POST with a JSON body to invoke this endpoint.',
+            method: 'POST',
+            allowedMethod: 'POST',
+          },
+          { Allow: 'POST' }
+        );
+        return;
+      }
+
+      const resourceUrl = resolveCanonicalResourceUrl(pathname, {
+        hostHeader: req.headers.host,
+        forwardedProto: req.headers['x-forwarded-proto'],
+        publicBaseUrl: opts.publicBaseUrl,
+      });
+      const bazaarExt = buildBazaarExtension(pathname);
+      const x402Challenge = buildX402PaymentRequired({
+        recipientAddress: opts.x402PayTo,
+        amountUsdcAtomic: opts.x402AmountUsdc || '100000',
+        network: opts.x402Network || 'eip155:8453',
+        resource: resourceUrl,
+        description: `MCPGuard API ${pathname}`,
+        extensions: bazaarExt,
+      });
+      const extraHeaders = {
+        'PAYMENT-REQUIRED': x402Challenge.headers['PAYMENT-REQUIRED'],
+        Allow: 'POST',
+      };
+      if (req.method === 'HEAD') {
+        res.writeHead(402, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+          'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
+          ...extraHeaders,
+        });
+        res.end();
+        return;
+      }
+      sendJson(
+        res,
+        402,
+        {
+          error: 'Payment Required',
+          protocol: 'x402-v2',
+          ...x402Challenge.payload,
+          paymentRequired: x402Challenge.payload,
+          method: 'POST',
+          allowedMethod: 'POST',
+          exampleBody: bazaarExt?.bazaar?.info?.input?.body ?? {},
+        },
+        extraHeaders
+      );
       return;
     }
 
