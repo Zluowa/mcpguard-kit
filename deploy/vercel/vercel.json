@@ -9,6 +9,7 @@
     { "source": "/.well-known/402index-verify.txt", "destination": "/api/index.mjs" },
     { "source": "/openapi.json", "destination": "/api/index.mjs" },
     { "source": "/llms.txt", "destination": "/api/index.mjs" },
+    { "source": "/mcp", "destination": "/api/index.mjs" },
     { "source": "/api/v1/:path*", "destination": "/api/index.mjs" },
     { "source": "/(.*)", "destination": "/api/index.mjs" }
   ]

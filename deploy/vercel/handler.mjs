@@ -18,6 +18,8 @@ import { auditMcpConfig, parseJsonc, sanitizeMcpConfig, toSarifReport } from '..
 import { auditRulesText, sanitizeRulesText, rulesReportToSarif } from '../../src/rules-auditor.mjs';
 import { auditRepoBundle, repoReportToMarkdown, repoReportToSarif } from '../../src/repo-auditor.mjs';
 import { evaluateCircuitBreaker, parseRunLog } from '../../src/breaker.mjs';
+import { screenPromptText } from '../../src/prompt-screener.mjs';
+import { handleJsonRpcMessage } from '../../src/mcp-server.mjs';
 import {
   buildX402PaymentRequired,
   parseX402PaymentSignature,
@@ -25,6 +27,8 @@ import {
   settleX402WithFacilitator,
 } from '../../src/payment-hooks.mjs';
 import {
+  API_ENDPOINTS_META,
+  getEndpointMeta,
   resolveCanonicalBaseUrl,
   resolveCanonicalResourceUrl,
   buildX402DiscoveryManifest,
@@ -44,7 +48,55 @@ export const SUPPORTED_POST_ROUTES = new Set([
   '/api/v1/audit-rules',
   '/api/v1/audit-repo-bundle',
   '/api/v1/circuit-break',
+  '/api/v1/screen-prompt',
 ]);
+
+function canonicalCompareValue(val) {
+  if (val === null || val === undefined) return String(val);
+  if (typeof val === 'string') return val.trim();
+  try {
+    return JSON.stringify(val);
+  } catch {
+    return String(val);
+  }
+}
+
+/**
+ * Resolves a single input value across accepted aliases.
+ * Per Lilith's conversion & safety rule: if multiple aliases are present with conflicting values,
+ * throws HTTP 400 rather than silently guessing.
+ */
+function resolveInputAliases(body, aliases, pathname) {
+  const present = [];
+  for (const key of aliases) {
+    if (body[key] !== undefined && body[key] !== null) {
+      present.push({ key, value: body[key], norm: canonicalCompareValue(body[key]) });
+    }
+  }
+  if (present.length === 0) return { found: false, value: undefined, key: null };
+  const firstNorm = present[0].norm;
+  const conflicting = present.filter((entry) => entry.norm !== firstNorm);
+  if (conflicting.length > 0) {
+    const meta = getEndpointMeta(pathname);
+    throw Object.assign(
+      new Error(
+        `Conflicting input aliases provided (${present.map((p) => p.key).join(', ')}). Supply only one canonical field.`
+      ),
+      { statusCode: 400, acceptedFields: meta.acceptedFields, exampleBody: meta.exampleBody }
+    );
+  }
+  return { found: true, value: present[0].value, key: present[0].key };
+}
+
+function sendBadInput(res, pathname, message, statusCode = 400) {
+  const meta = getEndpointMeta(pathname);
+  sendJson(res, statusCode, {
+    error: message,
+    acceptedFields: meta.acceptedFields,
+    exampleBody: meta.exampleBody,
+    settled: false,
+  });
+}
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -219,6 +271,22 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
     const parsedUrl = new URL(req.url || '/', `${forwardedProto}://${hostHeader}`);
     const pathname = parsedUrl.pathname;
 
+    if (pathname === '/mcp') {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method Not Allowed', method: 'POST', allowedMethod: 'POST' }, { Allow: 'POST' });
+        return;
+      }
+      try {
+        const message = await readBoundedJsonBody(req);
+        const response = handleJsonRpcMessage(message);
+        if (response === null) { res.writeHead(202, { ...CORS_HEADERS }); res.end(); return; }
+        sendJson(res, 200, response);
+      } catch (err) {
+        sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+      return;
+    }
+
     const baseUrl = resolveCanonicalBaseUrl({
       hostHeader,
       forwardedProto,
@@ -292,19 +360,29 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
         runtime: 'vercel-serverless',
         version: VERCEL_SERVICE_VERSION,
         x402Enabled: Boolean(payTo),
+        network,
         priceUsd: Number((Number(amountUsdc) / 1_000_000).toFixed(6)),
+        discovery: {
+          health: `${baseUrl}/api/health`,
+          x402: `${baseUrl}/.well-known/x402`,
+          openapi: `${baseUrl}/openapi.json`,
+          llmsTxt: `${baseUrl}/llms.txt`,
+        },
         endpoints: [
           'GET /health',
           'GET /api/health',
           'GET /.well-known/x402',
           'GET /openapi.json',
           'GET /llms.txt',
-          'POST /api/v1/audit-mcp',
-          'POST /api/v1/sanitize-mcp',
-          'POST /api/v1/audit-rules',
-          'POST /api/v1/audit-repo-bundle',
-          'POST /api/v1/circuit-break',
+          ...API_ENDPOINTS_META.map((ep) => `${ep.method} ${ep.path}`),
         ],
+        routes: API_ENDPOINTS_META.map((ep) => ({
+          method: ep.method,
+          path: ep.path,
+          description: ep.summary,
+          acceptedFields: ep.acceptedFields,
+          exampleBody: ep.exampleBody,
+        })),
       });
       return;
     }
@@ -341,12 +419,13 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
         publicBaseUrl,
       });
       const bazaarExt = buildBazaarExtension(pathname);
+      const endpointMeta = getEndpointMeta(pathname);
       const challenge = buildX402PaymentRequired({
         recipientAddress: payTo,
         amountUsdcAtomic: amountUsdc,
         network,
         resource: resourceUrl,
-        description: `MCPGuard Security API ${pathname}`,
+        description: endpointMeta.summary,
         extensions: bazaarExt,
       });
       const extraHeaders = {
@@ -382,12 +461,13 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
           forwardedProto,
           publicBaseUrl,
         });
+        const endpointMeta = getEndpointMeta(pathname);
         const challenge = buildX402PaymentRequired({
           recipientAddress: payTo,
           amountUsdcAtomic: amountUsdc,
           network,
           resource: resourceUrl,
-          description: `MCPGuard Security API ${pathname}`,
+          description: endpointMeta.summary,
           extensions: buildBazaarExtension(pathname),
         });
 
@@ -446,29 +526,42 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
 
       let responseData;
       try {
-        if (pathname === '/api/v1/audit-mcp') {
-          const rawCfg = body.config ?? body;
+        if (pathname === '/api/v1/audit-mcp' || pathname === '/api/v1/sanitize-mcp') {
+          const resolved = resolveInputAliases(
+            body,
+            ['config', 'mcpConfig', 'content', 'payload', 'text', 'json'],
+            pathname
+          );
+          let rawCfg;
+          if (resolved.found) {
+            rawCfg = resolved.value;
+          } else if (body.mcpServers !== undefined || body.servers !== undefined || body.tools !== undefined) {
+            rawCfg = body.mcpServers ? body : { mcpServers: body.servers ?? body.tools };
+          } else {
+            rawCfg = body;
+          }
           const cfg = typeof rawCfg === 'string' ? parseJsonc(rawCfg) : rawCfg;
           if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
-            sendJson(res, 400, { error: 'Provide a valid MCP JSON/JSONC object in "config" or request body.' });
+            sendBadInput(res, pathname, 'Provide a valid MCP JSON/JSONC object in "config" (or alias: mcpConfig, content, payload, text, json) or request body.');
             return;
           }
-          const report = auditMcpConfig(cfg, body.sourceName || 'mcp.json');
-          responseData = body.format === 'sarif' ? { report, sarif: toSarifReport(report) } : report;
-        } else if (pathname === '/api/v1/sanitize-mcp') {
-          const rawCfg = body.config ?? body;
-          const cfg = typeof rawCfg === 'string' ? parseJsonc(rawCfg) : rawCfg;
-          if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
-            sendJson(res, 400, { error: 'Provide a valid MCP JSON/JSONC object in "config" or request body.' });
-            return;
+          if (pathname === '/api/v1/audit-mcp') {
+            const report = auditMcpConfig(cfg, body.sourceName || 'mcp.json');
+            responseData = body.format === 'sarif' ? { report, sarif: toSarifReport(report) } : report;
+          } else {
+            const auditBefore = auditMcpConfig(cfg, body.sourceName || 'mcp.json');
+            const sanitized = sanitizeMcpConfig(cfg);
+            const auditAfter = auditMcpConfig(sanitized, 'sanitized-mcp.json');
+            responseData = { sanitized, auditBefore, auditAfter };
           }
-          const auditBefore = auditMcpConfig(cfg, body.sourceName || 'mcp.json');
-          const sanitized = sanitizeMcpConfig(cfg);
-          const auditAfter = auditMcpConfig(sanitized, 'sanitized-mcp.json');
-          responseData = { sanitized, auditBefore, auditAfter };
         } else if (pathname === '/api/v1/audit-rules') {
-          if (typeof body.content !== 'string') {
-            sendJson(res, 400, { error: 'Provide "content" (UTF-8 string of rules file).' });
+          const resolved = resolveInputAliases(
+            body,
+            ['content', 'rules', 'text', 'prompt', 'markdown', 'payload'],
+            pathname
+          );
+          if (!resolved.found || typeof resolved.value !== 'string') {
+            sendBadInput(res, pathname, 'Provide a UTF-8 rules string in "content" (or alias: rules, text, prompt, markdown, payload).');
             return;
           }
           const maxTokens = parseFiniteNumber(body.maxTokens, 4000, {
@@ -477,30 +570,37 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
             max: 100_000_000,
             integer: true,
           });
-          const report = auditRulesText(body.content, body.fileName || 'AGENTS.md', {
+          const report = auditRulesText(resolved.value, body.fileName || 'AGENTS.md', {
             maxTokens,
           });
           responseData = {
             ...report,
-            ...(body.sanitize ? { sanitizedContent: sanitizeRulesText(body.content) } : {}),
+            ...(body.sanitize ? { sanitizedContent: sanitizeRulesText(resolved.value) } : {}),
             ...(body.format === 'sarif' ? { sarif: rulesReportToSarif(report) } : {}),
           };
         } else if (pathname === '/api/v1/audit-repo-bundle') {
-          if (!Array.isArray(body.mcpConfigs) && !Array.isArray(body.rulesFiles)) {
-            sendJson(res, 400, { error: 'Provide at least one array: "mcpConfigs" and/or "rulesFiles".' });
-            return;
+          const mcpAlias = resolveInputAliases(body, ['mcpConfigs', 'configs'], pathname);
+          const rulesAlias = resolveInputAliases(body, ['rulesFiles', 'rules'], pathname);
+          let mcpConfigs = mcpAlias.found && Array.isArray(mcpAlias.value) ? [...mcpAlias.value] : [];
+          let rulesFiles = rulesAlias.found && Array.isArray(rulesAlias.value) ? [...rulesAlias.value] : [];
+          if (Array.isArray(body.files)) {
+            if (mcpAlias.found || rulesAlias.found) {
+              sendBadInput(res, pathname, 'Conflicting bundle inputs: provide either "files" OR "mcpConfigs"/"rulesFiles", not both.');
+              return;
+            }
+            for (const f of body.files) {
+              const p = String(f?.path || f?.name || '').toLowerCase();
+              if (p.endsWith('.json') || p.endsWith('.jsonc')) mcpConfigs.push(f);
+              else rulesFiles.push(f);
+            }
           }
-          const mcpConfigs = Array.isArray(body.mcpConfigs) ? body.mcpConfigs : [];
-          const rulesFiles = Array.isArray(body.rulesFiles) ? body.rulesFiles : [];
           const totalFiles = mcpConfigs.length + rulesFiles.length;
           if (totalFiles === 0) {
-            sendJson(res, 400, { error: 'Provide at least 1 file across "mcpConfigs" and "rulesFiles".' });
+            sendBadInput(res, pathname, 'Provide at least 1 file across "mcpConfigs"/"configs", "rulesFiles"/"rules", or "files".');
             return;
           }
           if (totalFiles > MAX_BUNDLE_FILES) {
-            sendJson(res, 413, {
-              error: `Bundle exceeds maximum file limit (${totalFiles} > ${MAX_BUNDLE_FILES} files).`,
-            });
+            sendBadInput(res, pathname, `Bundle exceeds maximum file limit (${totalFiles} > ${MAX_BUNDLE_FILES} files).`, 413);
             return;
           }
           const maxTokens = parseFiniteNumber(body.maxTokens, 4000, {
@@ -521,13 +621,20 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
             ...(body.format === 'markdown' || body.markdown ? { markdown: repoReportToMarkdown(report) } : {}),
           };
         } else if (pathname === '/api/v1/circuit-break') {
-          const records = Array.isArray(body.records)
-            ? body.records
-            : typeof body.rawLog === 'string'
-              ? parseRunLog(body.rawLog)
-              : null;
+          const arrAlias = resolveInputAliases(body, ['records', 'events', 'runs', 'logs'], pathname);
+          const strAlias = resolveInputAliases(body, ['rawLog', 'log', 'trace', 'text'], pathname);
+          if (arrAlias.found && strAlias.found) {
+            sendBadInput(res, pathname, 'Conflicting circuit-break inputs: provide either structured array ("records"/"events"/"runs"/"logs") OR raw string ("rawLog"/"log"/"trace"/"text"), not both.');
+            return;
+          }
+          const records =
+            arrAlias.found && Array.isArray(arrAlias.value)
+              ? arrAlias.value
+              : strAlias.found && typeof strAlias.value === 'string'
+                ? parseRunLog(strAlias.value)
+                : null;
           if (!records) {
-            sendJson(res, 400, { error: 'Provide either "records" (array) or "rawLog" (JSONL/JSON string).' });
+            sendBadInput(res, pathname, 'Provide either "records" (array; aliases: events, runs, logs) or "rawLog" (JSONL/JSON string; aliases: log, trace, text).');
             return;
           }
           const maxUsd = parseFiniteNumber(body.maxUsd, 5.0, { name: 'maxUsd', min: 0 });
@@ -558,9 +665,26 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
             maxPingPong,
             pingPongWindowSec,
           });
+        } else if (pathname === '/api/v1/screen-prompt') {
+          const resolved = resolveInputAliases(
+            body,
+            ['text', 'prompt', 'input', 'content', 'html', 'payload'],
+            pathname
+          );
+          if (!resolved.found || typeof resolved.value !== 'string' || !resolved.value.trim()) {
+            sendBadInput(res, pathname, 'Provide a non-empty UTF-8 string in "text" (or alias: prompt, input, content, html, payload).');
+            return;
+          }
+          responseData = screenPromptText(resolved.value, { sourceName: body.sourceName || 'prompt.txt' });
         }
       } catch (err) {
-        sendJson(res, err.statusCode || 400, { error: err.message });
+        const meta = getEndpointMeta(pathname);
+        sendJson(res, err.statusCode || 400, {
+          error: err.message,
+          acceptedFields: err.acceptedFields || meta.acceptedFields,
+          exampleBody: err.exampleBody || meta.exampleBody,
+          settled: false,
+        });
         return;
       }
 

@@ -15,6 +15,8 @@ import { buildX402PaymentRequired, parseX402PaymentSignature, validateCheckoutUr
 import { handleJsonRpcMessage } from '../src/mcp-server.mjs';
 import { startHttpServer } from '../src/http-server.mjs';
 import cloudflareWorker from '../deploy/cloudflare-worker.mjs';
+import { generateKeyPairSync } from 'node:crypto';
+import { createPrepaidPass, verifyPrepaidPass } from '../src/prepaid-pass.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -22,6 +24,16 @@ const CLI_PATH = path.join(ROOT, 'cli', 'mcpguard.mjs');
 const SAMPLE_MCP = path.join(ROOT, 'examples', 'sample-mcp.json');
 const SAMPLE_RULES = path.join(ROOT, 'examples', 'sample-rules-backdoor.md');
 const SAMPLE_RUNS = path.join(ROOT, 'examples', 'sample-agent-runs.jsonl');
+
+test('prepaid pass: signs and verifies offline, rejects tampering and expiry', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const token = createPrepaidPass({ passId: 'demo-pass-01', units: 25, expiresAt: '2099-01-01T00:00:00.000Z' }, privateKey);
+  const verified = verifyPrepaidPass(token, publicKey, { now: new Date('2028-01-01T00:00:00.000Z') });
+  assert.equal(verified.valid, true);
+  assert.equal(verified.payload.units, 25);
+  assert.equal(verifyPrepaidPass(`${token}x`, publicKey).valid, false);
+  assert.equal(verifyPrepaidPass(token, publicKey, { now: new Date('2100-01-01T00:00:00.000Z') }).reason, 'Pass expired');
+});
 
 // --- Original v1.0.0 Regression Tests (7/7 preserved intact) ---
 
@@ -879,7 +891,7 @@ test('mcp-server, http-server & cloudflare-worker v1.3: audit_repo_bundle, canon
   const x402Manifest = await cloudflareWorker.fetch(new Request('https://mcpguard.workers.dev/.well-known/x402'), payToEnv).then((r) => r.json());
   assert.equal(x402Manifest.x402Version, 2);
   assert.equal(x402Manifest.x402Enabled, true);
-  assert.equal(x402Manifest.resources.length, 5);
+  assert.equal(x402Manifest.resources.length, 6);
   assert.equal(x402Manifest.resources[0].url, 'https://mcpguard.workers.dev/api/v1/audit-mcp');
 
   const openapi = await cloudflareWorker.fetch(new Request('https://mcpguard.workers.dev/openapi.json'), payToEnv).then((r) => r.json());

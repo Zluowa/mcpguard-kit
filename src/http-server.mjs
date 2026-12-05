@@ -19,6 +19,7 @@ import { auditMcpConfig, sanitizeMcpConfig, toSarifReport } from './scanner.mjs'
 import { auditRulesText, sanitizeRulesText, rulesReportToSarif } from './rules-auditor.mjs';
 import { auditRepoBundle, repoReportToSarif, repoReportToMarkdown } from './repo-auditor.mjs';
 import { evaluateCircuitBreaker, parseRunLog } from './breaker.mjs';
+import { handleJsonRpcMessage } from './mcp-server.mjs';
 import {
   buildX402PaymentRequired,
   parseX402PaymentSignature,
@@ -200,6 +201,22 @@ export function createApiHandler(opts = {}) {
         'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
       });
       res.end();
+      return;
+    }
+
+    if (pathname === '/mcp') {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method Not Allowed', method: 'POST', allowedMethod: 'POST' }, { Allow: 'POST' });
+        return;
+      }
+      try {
+        const message = await readJsonBody(req);
+        const response = handleJsonRpcMessage(message);
+        if (response === null) { res.writeHead(202, { 'Access-Control-Allow-Origin': '*' }); res.end(); return; }
+        sendJson(res, 200, response);
+      } catch (err) {
+        sendJson(res, err.statusCode || 400, { error: err.message });
+      }
       return;
     }
 

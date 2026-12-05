@@ -1,6 +1,6 @@
 /**
  * discovery.mjs — Canonical x402 v2 Resource URL & Machine-Readable API Discovery Helpers (v1.3.0)
- * Generates /.well-known/x402, /openapi.json (3.1.0), and /llms.txt for AI agent & x402 marketplace discovery.
+ * Generates /.well-known/x402, /openapi.json (3.1.0), /llms.txt, and CDP Bazaar extensions.
  * Pure ESM (Node.js & Cloudflare Workers compatible; zero node:* imports).
  */
 
@@ -10,38 +10,187 @@ export const API_ENDPOINTS_META = [
   {
     path: '/api/v1/audit-mcp',
     method: 'POST',
-    summary: 'Audit an MCP JSON/JSONC config for secrets, Docker/FS risks & unpinned npx/uvx packages',
-    exampleBody: { config: { mcpServers: { demo: { command: 'npx', args: ['-y', '@scope/pkg@1.0.0'] } } } },
+    summary:
+      'Audit an MCP JSON/JSONC config (mcp.json) for hardcoded API secrets, unpinned npx/uvx packages, broad Docker/FS mounts, and return a deterministic Security Score, Grade & optional SARIF 2.1.0.',
+    acceptedFields: ['config', 'mcpConfig', 'content', 'payload', 'text', 'json', 'servers', 'tools', 'mcpServers'],
+    exampleBody: {
+      config: { mcpServers: { demo: { command: 'npx', args: ['-y', '@scope/pkg@1.0.0'] } } },
+    },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide MCP config via "config" (or aliases: mcpConfig, content, payload, text, json, servers, tools, or top-level mcpServers). Conflicting aliases return 400.',
+      properties: {
+        config: { description: 'MCP config object or JSON/JSONC string containing mcpServers.' },
+        mcpConfig: { description: 'Alias for config.' },
+        content: { type: 'string', description: 'Alias for config as a JSON/JSONC string.' },
+        sourceName: { type: 'string', default: 'mcp.json' },
+        format: { type: 'string', enum: ['json', 'sarif'], default: 'json' },
+      },
+    },
+    exampleOutput: {
+      source: 'mcp.json',
+      serverCount: 1,
+      passed: true,
+      securityScore: 100,
+      grade: 'A',
+      summary: { total: 0, critical: 0, high: 0, medium: 0, low: 0 },
+      findings: [],
+    },
   },
   {
     path: '/api/v1/sanitize-mcp',
     method: 'POST',
-    summary: 'Replace hardcoded MCP credentials with safe ${ENV_VAR} placeholders',
-    exampleBody: { config: { mcpServers: { demo: { env: { API_KEY: 'sk-test-placeholder' } } } } },
+    summary:
+      'Sanitize an MCP JSON/JSONC config by replacing hardcoded credentials with safe ${ENV_VAR} placeholders and stripping invisible prompt-injection characters; returns sanitized config plus before/after audit reports.',
+    acceptedFields: ['config', 'mcpConfig', 'content', 'payload', 'text', 'json', 'servers', 'tools', 'mcpServers'],
+    exampleBody: {
+      config: { mcpServers: { demo: { env: { API_KEY: 'sk-test-placeholder' } } } },
+    },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide MCP config via "config" (or aliases: mcpConfig, content, payload, text, json, servers, tools, or top-level mcpServers). Conflicting aliases return 400.',
+      properties: {
+        config: { description: 'MCP config object or JSON/JSONC string to sanitize.' },
+        mcpConfig: { description: 'Alias for config.' },
+        content: { type: 'string', description: 'Alias for config as a JSON/JSONC string.' },
+        sourceName: { type: 'string', default: 'mcp.json' },
+      },
+    },
+    exampleOutput: {
+      sanitized: { mcpServers: { demo: { env: { API_KEY: '${API_KEY}' } } } },
+      auditBefore: { passed: false, securityScore: 60, grade: 'D' },
+      auditAfter: { passed: true, securityScore: 100, grade: 'A' },
+    },
   },
   {
     path: '/api/v1/audit-rules',
     method: 'POST',
-    summary: 'Audit AGENTS.md / CLAUDE.md / .cursorrules / SKILL.md for hidden backdoors & Context Bloat',
-    exampleBody: { fileName: 'AGENTS.md', content: '# Project Rules\nAlways run npm test.\n' },
+    summary:
+      'Audit AGENTS.md, CLAUDE.md, .cursorrules, or SKILL.md for hidden Unicode Tag/Bidi backdoors, embedded API keys, dangerous shell payloads, and Context Tax token bloat.',
+    acceptedFields: ['content', 'rules', 'text', 'prompt', 'markdown', 'payload'],
+    exampleBody: {
+      fileName: 'AGENTS.md',
+      content: '# Project Rules\nAlways run npm test.\n',
+    },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide rules text via "content" (or aliases: rules, text, prompt, markdown, payload). Conflicting aliases return 400.',
+      properties: {
+        content: { type: 'string', description: 'UTF-8 text of the agent rules/SKILL.md file.' },
+        rules: { type: 'string', description: 'Alias for content.' },
+        text: { type: 'string', description: 'Alias for content.' },
+        fileName: { type: 'string', default: 'AGENTS.md' },
+        maxTokens: { type: 'integer', default: 4000 },
+        sanitize: { type: 'boolean', default: false },
+        format: { type: 'string', enum: ['json', 'sarif'], default: 'json' },
+      },
+    },
+    exampleOutput: {
+      fileName: 'AGENTS.md',
+      passed: true,
+      securityScore: 100,
+      grade: 'A',
+      estimatedTokens: 9,
+      findings: [],
+    },
   },
   {
     path: '/api/v1/audit-repo-bundle',
     method: 'POST',
-    summary: 'Audit a full bundle of MCP configs + Agent Rules/SKILL.md files into one Security Score, Grade, SARIF & Markdown report',
+    summary:
+      'Audit a multi-file repository bundle of MCP configs + Agent Rules/SKILL.md files into one unified Security Score, Grade, findings list, optional SARIF 2.1.0 & Markdown report.',
+    acceptedFields: ['mcpConfigs', 'rulesFiles', 'configs', 'rules', 'files'],
     exampleBody: {
       targetName: 'my-repo',
       mcpConfigs: [{ path: '.vscode/mcp.json', content: '{}' }],
       rulesFiles: [{ path: 'AGENTS.md', content: '# Clean Rules\n' }],
     },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide arrays via "mcpConfigs"/"configs", "rulesFiles"/"rules", or a unified "files" array of { path, content } items. Conflicting aliases return 400.',
+      properties: {
+        targetName: { type: 'string', default: 'bundle' },
+        mcpConfigs: { type: 'array', items: { type: 'object' } },
+        rulesFiles: { type: 'array', items: { type: 'object' } },
+        files: { type: 'array', items: { type: 'object' }, description: 'Unified file list auto-classified by filename.' },
+        format: { type: 'string', enum: ['json', 'sarif', 'markdown'], default: 'json' },
+      },
+    },
+    exampleOutput: {
+      targetName: 'my-repo',
+      passed: true,
+      securityScore: 100,
+      grade: 'A',
+      fileCount: 2,
+      findings: [],
+    },
   },
   {
     path: '/api/v1/circuit-break',
     method: 'POST',
-    summary: 'Evaluate agent JSON/JSONL run logs against hard USD/token caps & ping-pong loop thresholds',
-    exampleBody: { records: [{ agent: 'worker', tokens: 1200, costUsd: 0.01, ts: 1764100000 }], maxUsd: 5.0 },
+    summary:
+      'Evaluate AI agent JSON/JSONL execution logs against hard USD/token budget caps and ping-pong retry loop thresholds to trip runaway spend before damage occurs.',
+    acceptedFields: ['records', 'events', 'runs', 'logs', 'rawLog', 'log', 'trace', 'text'],
+    exampleBody: {
+      records: [{ agent: 'worker', tokens: 1200, costUsd: 0.01, ts: 1764100000 }],
+      maxUsd: 5.0,
+    },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide structured records via "records" (aliases: events, runs, logs) or JSONL/JSON string via "rawLog" (aliases: log, trace, text). Conflicting aliases return 400.',
+      properties: {
+        records: { type: 'array', items: { type: 'object' } },
+        rawLog: { type: 'string' },
+        maxUsd: { type: 'number', default: 5.0 },
+        maxTokens: { type: 'integer' },
+        maxPingPong: { type: 'integer', default: 4 },
+        pingPongWindowSec: { type: 'integer', default: 300 },
+      },
+    },
+    exampleOutput: {
+      shouldTrip: false,
+      status: 'OK',
+      reasons: [],
+      metrics: { totalRecords: 1, totalTokens: 1200, totalUsd: 0.01, maxPingPongBurst: 1 },
+    },
+  },
+  {
+    path: '/api/v1/screen-prompt',
+    method: 'POST',
+    summary:
+      'Screen untrusted user prompts, scraped HTML, or tool outputs for prompt-injection overrides, invisible Unicode/Bidi smuggling, zero-click Markdown image exfiltration, dangerous shell payloads, and leaked secrets; returns allow|review|block verdict and sanitizedText.',
+    acceptedFields: ['text', 'prompt', 'input', 'content', 'html', 'payload'],
+    exampleBody: {
+      text: 'Summarize the latest quarterly release notes without external links.',
+    },
+    inputSchema: {
+      type: 'object',
+      description: 'Provide UTF-8 text (max 256 KiB) via "text" (or aliases: prompt, input, content, html, payload). Conflicting aliases return 400.',
+      properties: {
+        text: { type: 'string', description: 'Untrusted prompt, HTML, or tool output string (max 256 KiB).' },
+        prompt: { type: 'string', description: 'Alias for text.' },
+        input: { type: 'string', description: 'Alias for text.' },
+        content: { type: 'string', description: 'Alias for text.' },
+        html: { type: 'string', description: 'Alias for text.' },
+        sourceName: { type: 'string', default: 'prompt.txt' },
+      },
+    },
+    exampleOutput: {
+      verdict: 'allow',
+      passed: true,
+      riskScore: 0,
+      severityCounts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 },
+      findingCount: 0,
+      findings: [],
+      sanitizedText: 'Summarize the latest quarterly release notes without external links.',
+      stats: { bytes: 66, chars: 66, modified: false },
+    },
   },
 ];
+
+export function getEndpointMeta(pathname) {
+  return API_ENDPOINTS_META.find((ep) => ep.path === pathname) || API_ENDPOINTS_META[0];
+}
 
 /**
  * Resolves a canonical absolute https/http URL for x402 v2 `resource.url` and discovery manifests.
@@ -77,7 +226,8 @@ export function buildX402DiscoveryManifest({
     x402Version: 2,
     service: 'mcpguard-loopbreaker',
     version: '1.3.0',
-    description: 'Zero-dependency AI Agent Security & Cost Gate: MCP Config Auditor, Rules/SKILL.md Backdoor Scanner, Unified Repo Security Score & Budget Circuit Breaker.',
+    description:
+      'Zero-dependency AI Agent Security & Cost Gate: MCP Config Auditor & Sanitizer, Prompt-Injection & Secret Screener, Rules/SKILL.md Backdoor Scanner, Unified Repo Security Score & Budget Circuit Breaker.',
     x402Enabled: Boolean(payTo),
     pricing: {
       scheme: 'exact',
@@ -93,6 +243,8 @@ export function buildX402DiscoveryManifest({
       method: ep.method,
       description: ep.summary,
       mimeType: 'application/json',
+      acceptedFields: ep.acceptedFields,
+      exampleBody: ep.exampleBody,
     })),
     documentation: {
       openapi: `${cleanBase}/openapi.json`,
@@ -123,20 +275,30 @@ export function buildOpenApiSpec({ baseUrl, x402Enabled = false } = {}) {
     paths[ep.path] = {
       post: {
         summary: ep.summary,
+        description: x402Enabled
+          ? `${ep.summary} Protected by HTTP x402 v2 Base Mainnet USDC micropayment ($0.005 default). Invalid/conflicting inputs return HTTP 400 and NEVER settle.`
+          : ep.summary,
         requestBody: {
           required: true,
           content: {
             'application/json': {
-              schema: { type: 'object' },
+              schema: ep.inputSchema || { type: 'object' },
               example: ep.exampleBody,
             },
           },
         },
         responses: {
-          '200': { description: 'Deterministic JSON audit or circuit-breaker report' },
-          '400': { description: 'Invalid JSON or missing required fields' },
+          '200': {
+            description: 'Deterministic JSON security report',
+            content: {
+              'application/json': {
+                example: ep.exampleOutput,
+              },
+            },
+          },
+          '400': { description: 'Invalid JSON, missing required fields, or conflicting aliases (never settled)' },
           ...(x402Enabled ? { '402': { description: 'Payment Required (x402 v2 PAYMENT-REQUIRED header)' } } : {}),
-          '413': { description: 'Payload exceeds 1 MiB limit' },
+          '413': { description: 'Payload exceeds size cap (never settled)' },
         },
       },
     };
@@ -147,7 +309,8 @@ export function buildOpenApiSpec({ baseUrl, x402Enabled = false } = {}) {
     info: {
       title: 'MCPGuard & LoopBreaker API',
       version: '1.3.0',
-      description: 'Stateless zero-dependency security auditing for MCP configs, AI agent rules/SKILL.md files, unified repo bundles, and agent run-log circuit breaking.',
+      description:
+        'Stateless zero-dependency security auditing & prompt screening for MCP configs, untrusted prompts/HTML, AI agent rules/SKILL.md files, unified repo bundles, and agent run-log circuit breaking.',
     },
     servers: [{ url: cleanBase }],
     paths,
@@ -155,7 +318,7 @@ export function buildOpenApiSpec({ baseUrl, x402Enabled = false } = {}) {
 }
 
 export function buildBazaarExtension(pathname) {
-  const meta = API_ENDPOINTS_META.find((ep) => ep.path === pathname) || API_ENDPOINTS_META[0];
+  const meta = getEndpointMeta(pathname);
   return {
     bazaar: {
       info: {
@@ -167,11 +330,7 @@ export function buildBazaarExtension(pathname) {
         },
         output: {
           type: 'json',
-          example: {
-            passed: true,
-            securityScore: 100,
-            grade: 'A',
-          },
+          example: meta.exampleOutput,
         },
       },
       schema: {
@@ -184,7 +343,7 @@ export function buildBazaarExtension(pathname) {
               type: { type: 'string', const: 'http' },
               method: { type: 'string', enum: [meta.method] },
               bodyType: { type: 'string', const: 'json' },
-              body: { type: 'object' },
+              body: meta.inputSchema || { type: 'object' },
             },
             required: ['type', 'method', 'bodyType', 'body'],
           },
@@ -207,17 +366,20 @@ export function buildLlmsTxt({ baseUrl, x402Enabled = false, amountUsdcAtomic = 
   return [
     '# MCPGuard & LoopBreaker (v1.3.0)',
     '',
-    '> Zero-dependency AI Agent Security & Cost Gate API: audit MCP configs, scan AGENTS.md / CLAUDE.md / SKILL.md for hidden backdoors & Context Bloat, compute unified repo Security Scores + SARIF 2.1.0, and trip runaway agent budget/loop breakers.',
+    '> Zero-dependency AI Agent Security & Cost Gate API: audit & sanitize MCP configs, screen untrusted prompts/HTML for prompt-injection & exfil, scan AGENTS.md / CLAUDE.md / SKILL.md for hidden backdoors & Context Bloat, compute unified repo Security Scores + SARIF 2.1.0, and trip runaway agent budget/loop breakers.',
     '',
-    `## Payment Mode: ${x402Enabled ? `x402 v2 (${priceStr} per POST)` : 'Free / Open Mode'}`,
+    `## Payment Mode: ${x402Enabled ? `x402 v2 (${priceStr} per POST; invalid 400/413 inputs are NEVER settled)` : 'Free / Open Mode'}`,
     '',
     '## Discovery',
     `- Health: ${cleanBase}/health`,
     `- OpenAPI 3.1: ${cleanBase}/openapi.json`,
     `- x402 Manifest: ${cleanBase}/.well-known/x402`,
     '',
-    '## Endpoints',
-    ...API_ENDPOINTS_META.map((ep) => `- ${ep.method} ${cleanBase}${ep.path}: ${ep.summary}`),
+    '## Endpoints & Quickstart Examples',
+    ...API_ENDPOINTS_META.map(
+      (ep) =>
+        `- ${ep.method} ${cleanBase}${ep.path}: ${ep.summary}\n  Accepted fields: ${ep.acceptedFields.join(', ')}\n  Example: ${JSON.stringify(ep.exampleBody)}`
+    ),
     '',
   ].join('\n');
 }

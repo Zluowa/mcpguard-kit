@@ -20,8 +20,10 @@ const RUNTIME_SRC_FILES = [
   'rules-auditor.mjs',
   'repo-auditor.mjs',
   'breaker.mjs',
+  'prompt-screener.mjs',
   'payment-hooks.mjs',
   'discovery.mjs',
+  'mcp-server.mjs',
 ];
 
 export function packVercelApp(outDir = path.join(KIT_ROOT, 'dist', 'vercel-app')) {
