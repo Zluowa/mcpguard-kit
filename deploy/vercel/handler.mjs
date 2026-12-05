@@ -20,6 +20,8 @@ import { auditRepoBundle, repoReportToMarkdown, repoReportToSarif } from '../../
 import { evaluateCircuitBreaker, parseRunLog } from '../../src/breaker.mjs';
 import { screenPromptText } from '../../src/prompt-screener.mjs';
 import { handleJsonRpcMessage } from '../../src/mcp-server.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildX402PaymentRequired,
   parseX402PaymentSignature,
@@ -41,6 +43,9 @@ export const VERCEL_SERVICE_VERSION = '1.3.0';
 export const DEFAULT_X402_AMOUNT_USDC = '5000'; // $0.005 USDC (6 decimals), aligned with PayAPI & CDP Bazaar median
 export const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB
 export const MAX_BUNDLE_FILES = 100;
+const LANDING_HTML = fs.existsSync(path.resolve(process.cwd(), 'web/index.html'))
+  ? fs.readFileSync(path.resolve(process.cwd(), 'web/index.html'), 'utf8')
+  : '<!doctype html><title>MCPGuard</title><h1>MCPGuard</h1>';
 
 export const SUPPORTED_POST_ROUTES = new Set([
   '/api/v1/audit-mcp',
@@ -339,6 +344,15 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/robots.txt') {
+      sendText(res, 200, 'User-agent: *\nAllow: /\nSitemap: ' + baseUrl + '/sitemap.xml\n');
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/sitemap.xml') {
+      sendText(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${baseUrl}/</loc></url><url><loc>${baseUrl}/llms.txt</loc></url><url><loc>${baseUrl}/openapi.json</loc></url></urlset>`, { 'Content-Type': 'application/xml; charset=utf-8' });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/.well-known/402index-verify.txt') {
       const verifyHash = String(
         env?.INDEX402_VERIFY_HASH ||
@@ -355,7 +369,10 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
     }
 
     if (req.method === 'GET' && pathname === '/') {
-      sendJson(res, 200, {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...CORS_HEADERS });
+      res.end(LANDING_HTML);
+      return;
+      /* sendJson(res, 200, {
         service: 'mcpguard-loopbreaker',
         runtime: 'vercel-serverless',
         version: VERCEL_SERVICE_VERSION,
@@ -383,7 +400,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
           acceptedFields: ep.acceptedFields,
           exampleBody: ep.exampleBody,
         })),
-      });
+      }); */
       return;
     }
 

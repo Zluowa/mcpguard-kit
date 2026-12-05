@@ -32,6 +32,7 @@ export function packVercelApp(outDir = path.join(KIT_ROOT, 'dist', 'vercel-app')
   fs.mkdirSync(path.join(resolvedOut, 'src'), { recursive: true });
   fs.mkdirSync(path.join(resolvedOut, 'lib'), { recursive: true });
   fs.mkdirSync(path.join(resolvedOut, 'api'), { recursive: true });
+  fs.copyFileSync(path.join(KIT_ROOT, 'web', 'index.html'), path.join(resolvedOut, 'index.html'));
 
   for (const file of RUNTIME_SRC_FILES) {
     fs.copyFileSync(path.join(KIT_ROOT, 'src', file), path.join(resolvedOut, 'src', file));
@@ -74,6 +75,7 @@ export function packVercelApp(outDir = path.join(KIT_ROOT, 'dist', 'vercel-app')
       'package.json',
       'vercel.json',
       'api/index.mjs',
+      'index.html',
       'lib/handler.mjs',
       ...RUNTIME_SRC_FILES.map((f) => `src/${f}`),
     ],

@@ -12,6 +12,16 @@ import { BASE_USDC_MAINNET, fromBase64Utf8, toBase64Utf8 } from '../src/payment-
 
 const TEST_PAY_TO = '0x1111111111111111111111111111111111111111';
 
+test('vercel-x402: landing page exposes valid SoftwareApplication JSON-LD', () => {
+  const landing = fs.readFileSync(path.resolve('web/index.html'), 'utf8');
+  const match = landing.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(match, 'landing page must include JSON-LD');
+  const schema = JSON.parse(match[1]);
+  assert.equal(schema['@type'], 'SoftwareApplication');
+  assert.equal(schema.name, 'MCPGuard LoopBreaker');
+  assert.equal(schema.offers.find((offer) => offer.price === '0.005').priceCurrency, 'USD');
+});
+
 async function withServer(handler, fn) {
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
