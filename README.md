@@ -82,6 +82,24 @@ jobs:
 
 Exposes 5 deterministic JSON-RPC 2.0 tools: `audit_repository`, `audit_mcp_config`, `sanitize_mcp_config`, `audit_rules_file`, and `evaluate_circuit_breaker`.
 
+### 3a. Strix passive preflight handoff
+
+Integrators that use Strix for authorized active probing can run a deterministic passive stage first:
+
+```js
+import { buildStrixPassiveHandoff } from './src/strix-passive.mjs';
+
+const handoff = buildStrixPassiveHandoff({
+  targetName: 'review-bundle',
+  mcpConfigs: [{ path: '.vscode/mcp.json', content: config }],
+  rulesFiles: [{ path: 'AGENTS.md', content: rulesText }],
+});
+// handoff.decision: allow | review | block
+// handoff.activeProbe.performed is always false in this stage.
+```
+
+The `mcpguard.strix.passive.v1` envelope carries static findings, a SARIF 2.1.0 report, and an explicit `exploitConfirmed: false` marker. It performs no network probing and does not replace Strix's separately authorized active checks.
+
 ### 4. Live x402 v2 Pay-Per-Call API (`$0.005` Base USDC — No API Key, No Signup)
 
 Autonomous AI agents can call any of the **6 deterministic security endpoints** directly over HTTP x402 v2 (`eip155:8453` Base Mainnet USDC, Aegis-healthy, `402index.io` verified, listed on PayAPI Market):
