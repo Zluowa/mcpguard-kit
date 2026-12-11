@@ -198,6 +198,7 @@ Summary: CRITICAL=2 HIGH=2 MEDIUM=0 LOW=0 | Status=FAIL
 - **[Public Apify Store PPE Actor](https://apify.com/zluowa/mcpguard-security-auditor) & [Remote MCP](https://mcp.apify.com/?actors=zluowa~mcpguard-security-auditor)**: Runs as `zluowa/mcpguard-security-auditor` on pure `node:24-alpine` (128–256 MB RAM, Limited permissions). The remote MCP endpoint uses an Apify API token; the local CLI, GitHub Action, and self-hosted API remain free.
 - **MCP Registry & Glama Metadata**: Includes [`server.json`](server.json) (`io.github.Zluowa/mcpguard-kit`), [`glama.json`](glama.json), and the [verified Glama MCP listing](https://glama.ai/mcp/connectors/io.github.Zluowa/mcpguard-kit).
 - **Self-Hosted HTTP / Vercel / Cloudflare Workers**: Run locally with `node cli/mcpguard.mjs serve --port 8787`, deploy `dist/vercel-app/` to Vercel, or deploy `deploy/cloudflare-worker.mjs` to Cloudflare Workers with optional `x402` v2 Base USDC payment gating (`/.well-known/x402`, `/openapi.json`, `/llms.txt`).
+- **Registry-free Vercel bundle**: Download [`mcpguard-vercel-app-v1.3.0-h16.zip`](https://github.com/Zluowa/mcpguard-kit/releases/download/v1.3.0/mcpguard-vercel-app-v1.3.0-h16.zip) (52,299 bytes, SHA-256 `4A40EF9E6AD11F995E93622AD218AA747BFE71FE77FEC0DD84B4DF0A290F34EC`) and deploy its contents to a new Vercel project; it is self-contained and includes the `/api/v1/audit-deps` HTTP route plus MCP `audit_deps` support.
 - **Offline Single-File Browser UI**: Open `web/index.html` directly in any browser — zero server, zero cookies, zero uploads.
 
 ---
