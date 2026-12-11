@@ -32,6 +32,17 @@ npx --yes github:Zluowa/mcpguard-kit audit-rules . --max-tokens 4000
 npx --yes github:Zluowa/mcpguard-kit circuit-break agent-runs.jsonl --max-usd 5.00 --max-pingpong 4
 ```
 
+### Registry-free fallback (no npm login)
+
+If the npm registry entry is not available in your environment, install the exact package tarball from the versioned GitHub Release:
+
+```bash
+npm install --global https://github.com/Zluowa/mcpguard-kit/releases/download/v1.3.0/mcpguard-loopbreaker-1.3.0.tgz
+mcpguard --version
+```
+
+The asset is pinned to `mcpguard-loopbreaker@1.3.0`; verify its SHA-256 against the release receipt before use.
+
 ### 2. Drop-in GitHub Action (PR Security Gate + Step Summary + SARIF)
 
 ```yaml
