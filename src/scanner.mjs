@@ -620,7 +620,7 @@ export function toSarifReport(report) {
         tool: {
           driver: {
             name: 'MCPGuard',
-            version: '1.2.0',
+            version: '1.3.0',
             informationUri: 'https://github.com/modelcontextprotocol',
             rules: [...uniqueRules.values()],
           },
