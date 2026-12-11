@@ -1,5 +1,5 @@
 /**
- * deploy/vercel/handler.mjs — Zero-Dependency Vercel Serverless x402 v2 Base USDC API Handler (v1.3.0)
+ * deploy/vercel/handler.mjs 鈥?Zero-Dependency Vercel Serverless x402 v2 Base USDC API Handler (v1.3.0)
  *
  * Designed for instant listing & automated settlement verification on PayAPI Market (payapi.market/mcp)
  * and Loomal.ai (Base eip155:8453 USDC, default $0.005/call = "5000" atomic units).
@@ -19,6 +19,7 @@ import { auditRulesText, sanitizeRulesText, rulesReportToSarif } from '../../src
 import { auditRepoBundle, repoReportToMarkdown, repoReportToSarif } from '../../src/repo-auditor.mjs';
 import { evaluateCircuitBreaker, parseRunLog } from '../../src/breaker.mjs';
 import { screenPromptText } from '../../src/prompt-screener.mjs';
+import { auditDependencies } from '../../src/deps-auditor.mjs';
 import { handleJsonRpcMessage } from '../../src/mcp-server.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +49,7 @@ const LANDING_HTML = fs.existsSync(path.resolve(process.cwd(), 'web/index.html')
   : '<!doctype html><title>MCPGuard</title><h1>MCPGuard</h1>';
 
 export const SUPPORTED_POST_ROUTES = new Set([
+  '/api/v1/audit-deps',
   '/api/v1/audit-mcp',
   '/api/v1/sanitize-mcp',
   '/api/v1/audit-rules',
@@ -275,6 +277,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
     const forwardedProto = getHeader(req, 'x-forwarded-proto') || (env?.VERCEL ? 'https' : 'http');
     const parsedUrl = new URL(req.url || '/', `${forwardedProto}://${hostHeader}`);
     const pathname = parsedUrl.pathname;
+    const routeAmountUsdc = pathname === '/api/v1/audit-deps' ? '50000' : amountUsdc;
 
     if (pathname === '/mcp') {
       if (req.method !== 'POST') {
@@ -283,7 +286,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
       }
       try {
         const message = await readBoundedJsonBody(req);
-        const response = handleJsonRpcMessage(message);
+        const response = await handleJsonRpcMessage(message);
         if (response === null) { res.writeHead(202, { ...CORS_HEADERS }); res.end(); return; }
         sendJson(res, 200, response);
       } catch (err) {
@@ -297,6 +300,40 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
       forwardedProto,
       publicBaseUrl,
     });
+
+    // A2A discovery card. Keep this generated from the handler so the published
+    // metadata cannot drift from the deployed service version or route names.
+    if (req.method === 'GET' && pathname === '/.well-known/agent') {
+      sendJson(res, 200, {
+        name: 'MCPGuard',
+        description: 'Security auditing and runtime guard tools for MCP configurations, rules, repositories, prompts, and run logs.',
+        version: VERCEL_SERVICE_VERSION,
+        url: baseUrl,
+        protocolVersion: '1.0',
+        capabilities: { streaming: false, pushNotifications: false },
+        tools: [
+          { name: 'audit-mcp', method: 'POST', path: '/api/v1/audit-mcp' },
+          { name: 'sanitize-mcp', method: 'POST', path: '/api/v1/sanitize-mcp' },
+          { name: 'audit-rules', method: 'POST', path: '/api/v1/audit-rules' },
+          { name: 'audit-repo-bundle', method: 'POST', path: '/api/v1/audit-repo-bundle' },
+          { name: 'circuit-break', method: 'POST', path: '/api/v1/circuit-break' },
+        ],
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && (pathname === '/.well-known/agent-card.json' || pathname === '/.well-known/agent.json' || pathname === '/.well-known/mcp.json')) {
+      sendJson(res, 200, {
+        name: 'MCPGuard',
+        description: 'Security auditing and runtime guard tools for MCP configurations, rules, repositories, prompts, and run logs.',
+        version: VERCEL_SERVICE_VERSION,
+        url: baseUrl,
+        protocolVersion: '2025-03-26',
+        capabilities: { tools: {} },
+        tools: API_ENDPOINTS_META.map((ep) => ({ name: ep.path.split('/').pop(), method: ep.method, path: ep.path, description: ep.summary })),
+      });
+      return;
+    }
 
     if (req.method === 'GET' && (pathname === '/health' || pathname === '/api/health')) {
       sendJson(res, 200, {
@@ -319,7 +356,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
         buildX402DiscoveryManifest({
           baseUrl,
           payTo: payTo || null,
-          amountUsdcAtomic: amountUsdc,
+          amountUsdcAtomic: routeAmountUsdc,
           network,
         })
       );
@@ -338,7 +375,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
         buildLlmsTxt({
           baseUrl,
           x402Enabled: Boolean(payTo),
-          amountUsdcAtomic: amountUsdc,
+          amountUsdcAtomic: routeAmountUsdc,
         })
       );
       return;
@@ -439,7 +476,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
       const endpointMeta = getEndpointMeta(pathname);
       const challenge = buildX402PaymentRequired({
         recipientAddress: payTo,
-        amountUsdcAtomic: amountUsdc,
+        amountUsdcAtomic: routeAmountUsdc,
         network,
         resource: resourceUrl,
         description: endpointMeta.summary,
@@ -481,7 +518,7 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
         const endpointMeta = getEndpointMeta(pathname);
         const challenge = buildX402PaymentRequired({
           recipientAddress: payTo,
-          amountUsdcAtomic: amountUsdc,
+          amountUsdcAtomic: routeAmountUsdc,
           network,
           resource: resourceUrl,
           description: endpointMeta.summary,
@@ -543,7 +580,14 @@ export function createVercelHandler(env = process.env, { fetchImpl = globalThis.
 
       let responseData;
       try {
-        if (pathname === '/api/v1/audit-mcp' || pathname === '/api/v1/sanitize-mcp') {
+        if (pathname === '/api/v1/audit-deps') {
+          const packages = Array.isArray(body.packages) ? body.packages : body.dependencies;
+          if (!Array.isArray(packages) || packages.length === 0) {
+            sendBadInput(res, pathname, 'Provide a non-empty packages array (or alias dependencies).');
+            return;
+          }
+          responseData = await auditDependencies(packages, { fetchImpl });
+        } else if (pathname === '/api/v1/audit-mcp' || pathname === '/api/v1/sanitize-mcp') {
           const resolved = resolveInputAliases(
             body,
             ['config', 'mcpConfig', 'content', 'payload', 'text', 'json'],

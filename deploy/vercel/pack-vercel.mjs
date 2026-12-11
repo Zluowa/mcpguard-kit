@@ -24,27 +24,26 @@ const RUNTIME_SRC_FILES = [
   'payment-hooks.mjs',
   'discovery.mjs',
   'mcp-server.mjs',
+  'deps-auditor.mjs',
 ];
 
 export function packVercelApp(outDir = path.join(KIT_ROOT, 'dist', 'vercel-app')) {
   const resolvedOut = path.resolve(outDir);
   fs.rmSync(resolvedOut, { recursive: true, force: true });
-  fs.mkdirSync(path.join(resolvedOut, 'src'), { recursive: true });
-  fs.mkdirSync(path.join(resolvedOut, 'lib'), { recursive: true });
-  fs.mkdirSync(path.join(resolvedOut, 'api'), { recursive: true });
+  fs.mkdirSync(path.join(resolvedOut, 'api', 'src'), { recursive: true });
   fs.copyFileSync(path.join(KIT_ROOT, 'web', 'index.html'), path.join(resolvedOut, 'index.html'));
 
   for (const file of RUNTIME_SRC_FILES) {
-    fs.copyFileSync(path.join(KIT_ROOT, 'src', file), path.join(resolvedOut, 'src', file));
+    fs.copyFileSync(path.join(KIT_ROOT, 'src', file), path.join(resolvedOut, 'api', 'src', file));
   }
 
-  // Rewrite relative imports from ../../src/ to ../src/ inside self-contained lib/handler.mjs
+  // Rewrite all runtime imports to stay inside the api package root.
   const rawHandler = fs.readFileSync(path.join(__dirname, 'handler.mjs'), 'utf8');
-  const bundledHandler = rawHandler.replaceAll("'../../src/", "'../src/");
-  fs.writeFileSync(path.join(resolvedOut, 'lib', 'handler.mjs'), bundledHandler, 'utf8');
+  const bundledHandler = rawHandler.replaceAll("'../../src/", "'./src/");
+  fs.writeFileSync(path.join(resolvedOut, 'api', 'handler.mjs'), bundledHandler, 'utf8');
 
   const apiEntry = [
-    "import { createVercelHandler } from '../lib/handler.mjs';",
+    "import { createVercelHandler } from './handler.mjs';",
     '',
     'let cachedHandler = null;',
     '',
@@ -76,8 +75,8 @@ export function packVercelApp(outDir = path.join(KIT_ROOT, 'dist', 'vercel-app')
       'vercel.json',
       'api/index.mjs',
       'index.html',
-      'lib/handler.mjs',
-      ...RUNTIME_SRC_FILES.map((f) => `src/${f}`),
+      'api/handler.mjs',
+      ...RUNTIME_SRC_FILES.map((f) => `api/src/${f}`),
     ],
   };
 }

@@ -1,5 +1,5 @@
 /**
- * discovery.mjs — Canonical x402 v2 Resource URL & Machine-Readable API Discovery Helpers (v1.3.0)
+ * discovery.mjs 鈥?Canonical x402 v2 Resource URL & Machine-Readable API Discovery Helpers (v1.3.0)
  * Generates /.well-known/x402, /openapi.json (3.1.0), /llms.txt, and CDP Bazaar extensions.
  * Pure ESM (Node.js & Cloudflare Workers compatible; zero node:* imports).
  */
@@ -36,6 +36,14 @@ export const API_ENDPOINTS_META = [
       summary: { total: 0, critical: 0, high: 0, medium: 0, low: 0 },
       findings: [],
     },
+  },
+  {
+    path: '/api/v1/audit-deps',
+    method: 'POST',
+    summary: 'Query OSV for live npm dependency vulnerabilities.',
+    acceptedFields: ['packages'],
+    exampleBody: { packages: [{ name: 'lodash', version: '4.17.21', ecosystem: 'npm' }] },
+    inputSchema: { type: 'object', required: ['packages'], properties: { packages: { type: 'array', items: { type: 'object' } } } },
   },
   {
     path: '/api/v1/sanitize-mcp',

@@ -184,7 +184,8 @@ test('vercel-x402: pack-vercel.mjs produces a self-contained runnable Vercel dep
   try {
     const packed = packVercelApp(tmpOut);
     assert.ok(packed.files.includes('api/index.mjs'));
-    assert.ok(packed.files.includes('lib/handler.mjs'));
+    assert.ok(packed.files.includes('api/handler.mjs'));
+    assert.ok(packed.files.includes('api/src/discovery.mjs'));
     assert.ok(packed.files.includes('vercel.json'));
 
     // Dynamically import the packed api/index.mjs in isolation and hit it via HTTP
@@ -202,6 +203,13 @@ test('vercel-x402: pack-vercel.mjs produces a self-contained runnable Vercel dep
         body: JSON.stringify({ mcpServers: { ok: { command: 'npx', args: ['-y', '@scope/pkg@1.0.0'] } } }),
       }).then((r) => r.json());
       assert.equal(audit.passed, true);
+
+      const deps = await fetch(`${base}/api/v1/audit-deps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packages: ['lodash@4.17.21'] }),
+      }).then((r) => r.json());
+      assert.equal(Array.isArray(deps.packages), true);
     });
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
