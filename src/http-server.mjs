@@ -19,6 +19,7 @@ import { auditMcpConfig, sanitizeMcpConfig, toSarifReport } from './scanner.mjs'
 import { auditRulesText, sanitizeRulesText, rulesReportToSarif } from './rules-auditor.mjs';
 import { auditRepoBundle, repoReportToSarif, repoReportToMarkdown } from './repo-auditor.mjs';
 import { evaluateCircuitBreaker, parseRunLog } from './breaker.mjs';
+import { auditDependencies } from './deps-auditor.mjs';
 import { handleJsonRpcMessage } from './mcp-server.mjs';
 import {
   buildX402PaymentRequired,
@@ -44,6 +45,7 @@ const SUPPORTED_POST_ROUTES = new Set([
   '/api/v1/audit-rules',
   '/api/v1/audit-repo-bundle',
   '/api/v1/circuit-break',
+  '/api/v1/audit-deps',
 ]);
 
 function readJsonBody(req) {
@@ -211,7 +213,7 @@ export function createApiHandler(opts = {}) {
       }
       try {
         const message = await readJsonBody(req);
-        const response = handleJsonRpcMessage(message);
+        const response = await handleJsonRpcMessage(message);
         if (response === null) { res.writeHead(202, { 'Access-Control-Allow-Origin': '*' }); res.end(); return; }
         sendJson(res, 200, response);
       } catch (err) {
@@ -443,6 +445,8 @@ export function createApiHandler(opts = {}) {
             maxPingPong: body.maxPingPong !== undefined ? Number(body.maxPingPong) : 4,
             pingPongWindowSec: body.pingPongWindowSec !== undefined ? Number(body.pingPongWindowSec) : 300,
           });
+        } else if (pathname === '/api/v1/audit-deps') {
+          responseData = await auditDependencies(body.packages || body.dependencies, { fetchImpl: opts.fetchImpl });
         }
       } catch (err) {
         sendJson(res, 400, { error: err.message });

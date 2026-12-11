@@ -36,5 +36,19 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "ai-agent-security",
+    "security-audit",
+    "sarif",
+    "github-actions",
+    "rules-auditor",
+    "context-bloat",
+    "circuit-breaker",
+    "x402"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

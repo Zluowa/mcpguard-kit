@@ -13,8 +13,10 @@ import { auditMcpConfig, sanitizeMcpConfig, toSarifReport, parseJsonc } from './
 import { auditRulesText, sanitizeRulesText, rulesReportToSarif } from './rules-auditor.mjs';
 import { auditRepoBundle, repoReportToSarif, repoReportToMarkdown } from './repo-auditor.mjs';
 import { evaluateCircuitBreaker, parseRunLog } from './breaker.mjs';
+import { auditDependencies } from './deps-auditor.mjs';
 
 export const MCP_TOOLS = [
+  { name: 'audit_deps', description: 'Query OSV for live npm dependency vulnerabilities.', inputSchema: { type: 'object', properties: { packages: { type: 'array', items: { type: 'object' } } }, required: ['packages'] } },
   {
     name: 'audit_mcp_config',
     description:
@@ -135,6 +137,16 @@ function parseConfigArg(raw) {
 }
 
 export function executeToolCall(name, args = {}) {
+  if (name === 'audit_deps') {
+    // OSV is asynchronous; normalize its result to the same MCP tool
+    // envelope used by every synchronous tool instead of leaking a raw
+    // Promise/report to JSON-RPC callers.
+    return auditDependencies(args.packages).then((report) => ({
+      content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
+      structuredContent: report,
+      isError: false,
+    }));
+  }
   if (name === 'audit_mcp_config') {
     const cfg = parseConfigArg(args.config);
     const report = auditMcpConfig(cfg, args.sourceName || 'mcp.json');
@@ -262,6 +274,7 @@ export function handleJsonRpcMessage(msg) {
     const toolArgs = msg.params?.arguments || {};
     try {
       const result = executeToolCall(toolName, toolArgs);
+      if (result && typeof result.then === 'function') return result.then((value) => ({ jsonrpc: '2.0', id: msg.id, result: value }));
       if (!result) {
         return {
           jsonrpc: '2.0',
@@ -308,9 +321,8 @@ export function startStdioMcpServer(input = process.stdin, output = process.stdo
       return;
     }
     const resp = handleJsonRpcMessage(parsed);
-    if (resp) {
-      output.write(JSON.stringify(resp) + '\n');
-    }
+    if (resp && typeof resp.then === 'function') resp.then((value) => output.write(JSON.stringify(value) + '\n'));
+    else if (resp) output.write(JSON.stringify(resp) + '\n');
   });
   return rl;
 }

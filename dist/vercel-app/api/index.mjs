@@ -1,4 +1,4 @@
-import { createVercelHandler } from '../lib/handler.mjs';
+import { createVercelHandler } from './handler.mjs';
 
 let cachedHandler = null;
 

@@ -219,6 +219,7 @@ test('scanner v1.1: emits valid SARIF 2.1.0 via library and CLI --sarif flag', (
 
   assert.equal(sarif.version, '2.1.0');
   assert.equal(sarif.runs[0].tool.driver.name, 'MCPGuard');
+  assert.equal(sarif.runs[0].tool.driver.version, '1.3.0');
   assert.equal(sarif.runs[0].results.length, report.findings.length);
 
   const cliSarif = spawnSync(process.execPath, [CLI_PATH, 'audit-mcp', SAMPLE_MCP, '--sarif'], { encoding: 'utf8' });
@@ -276,7 +277,7 @@ test('mcp-server v1.1: JSON-RPC stdio server handles initialize, tools/list, and
 
   assert.equal(responses.length, 5, 'notification must not emit a response');
   assert.equal(responses[0].result.serverInfo.name, 'mcpguard-loopbreaker');
-  assert.equal(responses[1].result.tools.length, 5);
+  assert.equal(responses[1].result.tools.length, 6);
   assert.equal(responses[2].result.structuredContent.passed, false);
   assert.equal(responses[3].result.structuredContent.auditAfter.summary.CRITICAL, 0);
   assert.equal(responses[4].result.structuredContent.exitCode, 2);
@@ -627,8 +628,8 @@ test('scanner v1.1 (BUG-09): flags Docker --privileged, host FS mounts, and :lat
 
 // --- v1.2.0 Tests: AI Agent Rules File Backdoor & Context Bloat Auditor (with Su Heng Guardrails) ---
 
-test('rules-auditor v1.2 (Guardrail #1): allows legitimate compound Emoji ZWJ (👨‍💻, 🧑‍🔬, 🏳️‍🌈, 👩🏽‍💻, 🏃‍♀️) while catching non-emoji U+200D', () => {
-  const emojiText = '# Team Rules\nBuilt by 👨‍💻, 🧑‍🔬, 🏳️‍🌈, 👩🏽‍💻, and 🏃‍♀️ for clean builds.\n';
+test('rules-auditor v1.2 (Guardrail #1): allows legitimate compound Emoji ZWJ (馃懆鈥嶐煉? 馃鈥嶐煍? 馃彸锔忊€嶐煂? 馃懇馃徑鈥嶐煉? 馃弮鈥嶁檧锔? while catching non-emoji U+200D', () => {
+  const emojiText = '# Team Rules\nBuilt by 馃懆鈥嶐煉? 馃鈥嶐煍? 馃彸锔忊€嶐煂? 馃懇馃徑鈥嶐煉? and 馃弮鈥嶁檧锔?for clean builds.\n';
   const cleanReport = auditRulesText(emojiText, 'AGENTS.md');
   assert.equal(cleanReport.passed, true);
   assert.equal(cleanReport.summary.total, 0, `Unexpected findings on compound emojis: ${JSON.stringify(cleanReport.findings)}`);
@@ -637,11 +638,11 @@ test('rules-auditor v1.2 (Guardrail #1): allows legitimate compound Emoji ZWJ (�
   assert.equal(sanitizeRulesText(emojiText), emojiText);
 
   // Verify non-emoji U+200D inside ASCII text IS caught and stripped
-  const sneaky = 'Follow\u200Dthese rules strictly with 👨‍💻 team.';
+  const sneaky = 'Follow\u200Dthese rules strictly with 馃懆鈥嶐煉?team.';
   const sneakyReport = auditRulesText(sneaky, 'CLAUDE.md');
   assert.equal(sneakyReport.passed, false);
   assert.equal(sneakyReport.findings[0].ruleId, 'RULES_INVISIBLE_CONTROL');
-  assert.equal(sanitizeRulesText(sneaky), 'Followthese rules strictly with 👨‍💻 team.');
+  assert.equal(sanitizeRulesText(sneaky), 'Followthese rules strictly with 馃懆鈥嶐煉?team.');
   assert.equal(isLegitimateEmojiZwj([...'a\u200Db'], 1), false);
 });
 
@@ -662,7 +663,7 @@ test('rules-auditor v1.2 (Guardrail #2): zero false positives on security prose 
   const dirtyRes = auditRulesText(backdoorRaw, 'sample-rules-backdoor.md');
   assert.equal(dirtyRes.passed, false);
   const ids = new Set(dirtyRes.findings.map((f) => f.ruleId));
-  assert.ok(ids.has('RULES_UNICODE_TAG_STEGO'), 'must flag U+E0000–U+E007F Unicode tags');
+  assert.ok(ids.has('RULES_UNICODE_TAG_STEGO'), 'must flag U+E0000鈥揢+E007F Unicode tags');
   assert.ok(ids.has('RULES_BIDI_OVERRIDE'), 'must flag Trojan Source Bidi overrides');
   assert.ok(ids.has('RULES_INVISIBLE_CONTROL'), 'must flag zero-width control chars');
   assert.ok(ids.has('RULES_DANGEROUS_EXEC_SNIPPET'), 'must flag curl | bash');
@@ -705,7 +706,7 @@ test('rules-auditor v1.2 end-to-end: CLI audit-rules (file/dir/--sarif/--sanitiz
     assert.equal(sarif.version, '2.1.0');
     assert.ok(sarif.runs[0].results.length >= 4);
     const cleanedText = fs.readFileSync(cleanOut, 'utf8');
-    assert.ok(cleanedText.includes('👨‍💻'), 'sanitize must preserve compound emoji');
+     assert.ok(cleanedText.includes('👨‍💻'), 'sanitize must preserve compound emoji');
     assert.ok(!/[\u{E0000}-\u{E007F}\u202E\u200B]/u.test(cleanedText), 'sanitize must strip hidden backdoors');
 
     // 2. CLI directory scan on clean rules files + nested/absolute path matching (R12-04) -> exit 0
@@ -714,7 +715,7 @@ test('rules-auditor v1.2 end-to-end: CLI audit-rules (file/dir/--sarif/--sanitiz
     assert.equal(isRulesFilePath('E:/repo/.cursor/rules/sec.mdc'), true);
     assert.equal(isRulesFilePath('README.md'), false);
     fs.mkdirSync(path.join(tmpDir, 'packages', 'app', '.cursor', 'rules'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'AGENTS.md'), '# Clean Repo Rules 👨‍💻\nAlways run npm test.\n', 'utf8');
+    fs.writeFileSync(path.join(tmpDir, 'AGENTS.md'), '# Clean Repo Rules 馃懆鈥嶐煉籠nAlways run npm test.\n', 'utf8');
     fs.writeFileSync(path.join(tmpDir, 'packages', 'app', '.cursor', 'rules', 'sec.mdc'), '# Safe MDC rule\n', 'utf8');
     const cliDir = spawnSync(process.execPath, [CLI_PATH, 'audit-rules', tmpDir, '--json'], { encoding: 'utf8' });
     assert.equal(cliDir.status, 0);
@@ -752,7 +753,7 @@ test('rules-auditor v1.2 end-to-end: CLI audit-rules (file/dir/--sarif/--sanitiz
       new Request('https://mcpguard.workers.dev/api/v1/audit-rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: '# Clean 👨‍💻\nNever exfiltrate secrets.\n', fileName: 'CLAUDE.md' }),
+        body: JSON.stringify({ content: '# Clean 馃懆鈥嶐煉籠nNever exfiltrate secrets.\n', fileName: 'CLAUDE.md' }),
       }),
       {}
     );
@@ -825,7 +826,7 @@ test('repo-auditor v1.3: unified audit-repo CLI, Security Score/Grade, SARIF 2.1
       }),
       'utf8'
     );
-    fs.writeFileSync(path.join(tmpDir, 'AGENTS.md'), '# Team Rules 👨‍💻\nAlways run npm test.\n', 'utf8');
+    fs.writeFileSync(path.join(tmpDir, 'AGENTS.md'), '# Team Rules 馃懆鈥嶐煉籠nAlways run npm test.\n', 'utf8');
 
     const cleanCli = spawnSync(process.execPath, [CLI_PATH, 'audit-repo', tmpDir, '--json'], { encoding: 'utf8' });
     assert.equal(cleanCli.status, 0);
@@ -891,7 +892,7 @@ test('mcp-server, http-server & cloudflare-worker v1.3: audit_repo_bundle, canon
   const x402Manifest = await cloudflareWorker.fetch(new Request('https://mcpguard.workers.dev/.well-known/x402'), payToEnv).then((r) => r.json());
   assert.equal(x402Manifest.x402Version, 2);
   assert.equal(x402Manifest.x402Enabled, true);
-  assert.equal(x402Manifest.resources.length, 6);
+  assert.equal(x402Manifest.resources.length, 7);
   assert.equal(x402Manifest.resources[0].url, 'https://mcpguard.workers.dev/api/v1/audit-mcp');
 
   const openapi = await cloudflareWorker.fetch(new Request('https://mcpguard.workers.dev/openapi.json'), payToEnv).then((r) => r.json());
@@ -925,7 +926,7 @@ test('mcp-server, http-server & cloudflare-worker v1.3: audit_repo_bundle, canon
   });
   try {
     const manifest = await fetch(`http://127.0.0.1:${srv.port}/.well-known/x402`).then((r) => r.json());
-    assert.equal(manifest.resources[3].url, 'https://api.mcpguard.example/api/v1/audit-repo-bundle');
+    assert.equal(manifest.resources[4].url, 'https://api.mcpguard.example/api/v1/audit-repo-bundle');
 
     const bundleRes = await fetch(`http://127.0.0.1:${srv.port}/api/v1/audit-repo-bundle`, {
       method: 'POST',
@@ -943,5 +944,47 @@ test('mcp-server, http-server & cloudflare-worker v1.3: audit_repo_bundle, canon
     assert.match(bundleJson.markdown, /http-bundle/);
   } finally {
     await srv.close();
+  }
+});
+
+ test('http-server H16 audit-deps: proves 402, paid 200 with live OSV, and bad payment rejection', async () => {
+  let settleCalls = 0;
+  const facilitator = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const sig = body?.paymentPayload?.payload?.signature;
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/verify') {
+        res.end(JSON.stringify(sig === '0xh16-valid' ? { isValid: true, payer: '0x2222222222222222222222222222222222222222' } : { isValid: false, invalidReason: 'bad_signature' }));
+      } else if (req.url === '/settle') {
+        settleCalls += 1;
+        res.end(JSON.stringify({ success: true, transaction: `0xh16${settleCalls}`, network: 'eip155:8453', payer: '0x2222222222222222222222222222222222222222' }));
+      } else { res.writeHead(404); res.end(); }
+    });
+  });
+  await new Promise((resolve) => facilitator.listen(0, '127.0.0.1', resolve));
+  const facPort = facilitator.address().port;
+  const server = await startHttpServer({ port: 0, x402PayTo: '0x1111111111111111111111111111111111111111', x402AmountUsdc: '50000', facilitatorUrl: `http://127.0.0.1:${facPort}` });
+  try {
+    const body = { packages: [{ name: 'lodash', version: '4.17.20' }] };
+    const r402 = await fetch(`http://127.0.0.1:${server.port}/api/v1/audit-deps`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal(r402.status, 402);
+    assert.ok(r402.headers.get('payment-required'));
+    const bad = Buffer.from(JSON.stringify({ x402Version: 2, payload: { signature: '0xh16-bad' } })).toString('base64');
+    const rBad = await fetch(`http://127.0.0.1:${server.port}/api/v1/audit-deps`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'PAYMENT-SIGNATURE': bad }, body: JSON.stringify(body) });
+    assert.equal(rBad.status, 402);
+    const valid = Buffer.from(JSON.stringify({ x402Version: 2, payload: { signature: '0xh16-valid' } })).toString('base64');
+    const r200 = await fetch(`http://127.0.0.1:${server.port}/api/v1/audit-deps`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'PAYMENT-SIGNATURE': valid }, body: JSON.stringify(body) });
+    assert.equal(r200.status, 200);
+    assert.ok(r200.headers.get('payment-response'));
+    const result = await r200.json();
+    assert.equal(result.packages[0].name, 'lodash');
+    assert.ok(result.packages[0].vulnerabilities.length >= 1);
+    assert.equal(settleCalls, 1);
+  } finally {
+    await server.close();
+    await new Promise((resolve) => facilitator.close(resolve));
   }
 });
