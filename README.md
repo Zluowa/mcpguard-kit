@@ -30,7 +30,24 @@ npx --yes github:Zluowa/mcpguard-kit audit-rules . --max-tokens 4000
 
 # Run budget & ping-pong loop circuit breaker against agent JSONL logs
 npx --yes github:Zluowa/mcpguard-kit circuit-break agent-runs.jsonl --max-usd 5.00 --max-pingpong 4
+
+# Preflight an Enonic XP MCP contribution (descriptor + colocated controller)
+npx --yes github:Zluowa/mcpguard-kit audit-enonic . --sarif > enonic-mcp.sarif
 ```
+
+### Enonic XP MCP contribution preflight
+
+`audit-enonic` checks the static contribution contract described by Enonic XP:
+`mcp/<group>/<group>.yaml` (or `.yml`) plus a colocated `.js` controller. It
+requires an explicit `allow` policy, named and non-duplicated tools, and an
+`execute(name, args)` controller entry point. It also rejects credential
+literals, shell/dynamic-code escapes, and outbound network calls in the
+controller. The command is deterministic and network-free; it does not claim
+runtime audit logging, OAuth interoperability, metrics, or cluster/context
+isolation. Those remain Enonic integration and production acceptance gates.
+
+Use `--json`, `--sarif`, or `--markdown` for machine-readable evidence. Exit
+`0` means no CRITICAL/HIGH static finding; exit `4` requests review.
 
 ### Registry-free fallback (no npm login)
 
