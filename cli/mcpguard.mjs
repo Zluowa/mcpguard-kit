@@ -3,6 +3,8 @@
  * mcpguard.mjs — Unified Zero-Dependency CLI, Stdio MCP Server & HTTP x402 Micro-API (v1.2.0)
  * 3-in-1 AI Agent Security & Cost Gate:
  *   - audit-mcp     : MCP config secret/Docker/JSONC/supply-chain auditor (exit 0/4)
+ *   - audit-enonic  : Enonic XP MCP descriptor/controller contract preflight (exit 0/4)
+ *   - audit-enonic-acceptance : Validate redacted Enonic production-acceptance evidence (exit 0/4)
  *   - audit-rules   : AI Agent rules file (AGENTS.md/CLAUDE.md/.cursorrules/SKILL.md) backdoor & Context Bloat auditor (exit 0/4)
  *   - circuit-break : Agent JSONL/JSON USD budget & ping-pong loop circuit breaker (exit 0/2/3)
  *   - init-k8s      : Generate Civo/Kubernetes CronJob budget guard manifest
@@ -29,6 +31,18 @@ import {
 import { evaluateCircuitBreaker, parseRunLog, EXIT_CODES } from '../src/breaker.mjs';
 import { startStdioMcpServer } from '../src/mcp-server.mjs';
 import { startHttpServer } from '../src/http-server.mjs';
+import {
+  auditEnonicMcp,
+  enonicReportToSarif,
+  enonicReportToMarkdown,
+  ENONIC_EXIT_CODES,
+} from '../src/enonic-auditor.mjs';
+import {
+  validateEnonicAcceptanceEvidence,
+  acceptanceReportToSarif,
+  acceptanceReportToMarkdown,
+  ENONIC_ACCEPTANCE_EXIT_CODES,
+} from '../src/enonic-acceptance.mjs';
 
 function parseArgs(argv) {
   const positional = [];
@@ -155,6 +169,19 @@ Commands:
                          Options: --json, --sarif, --sanitize <out.json>
                          Exit code: 0 (clean/medium only), 4 (CRITICAL/HIGH findings)
 
+  audit-enonic <dir>     Audit Enonic XP /mcp/<group>/<group>.yaml|yml + .js contributions
+                         for explicit allow policy, deterministic tool names, safe controller boundaries
+                         and credential literals. Static only; no XP or network calls.
+                         Options: --json, --sarif, --markdown
+                         Exit code: 0 (clean/medium only), 4 (CRITICAL/HIGH findings)
+
+  audit-enonic-acceptance <json>
+                         Validate redacted Enonic production-acceptance evidence for audit logs,
+                         fail-closed behavior, metrics, cluster/context isolation and OAuth checks.
+                         Evidence-only; no XP start, network calls or active probing.
+                         Options: --json, --sarif, --markdown
+                         Exit code: 0 (all checks pass), 4 (review required), 1 (invalid JSON)
+
   audit-rules <path>     Audit AGENTS.md / CLAUDE.md / .cursorrules / SKILL.md (file or dir)
                          for invisible Unicode Tag/Bidi backdoors, secrets, dangerous exec & Context Bloat
                          Options: --max-tokens <n>, --json, --sarif, --sanitize <out-file>
@@ -243,6 +270,74 @@ Commands:
       }
     }
     process.exit(report.passed ? EXIT_CODES.OK : EXIT_CODES.SECURITY_VIOLATION);
+  }
+
+  if (cmd === 'audit-enonic') {
+    const target = positional[1] || '.';
+    let report;
+    try {
+      report = auditEnonicMcp(target);
+    } catch (error) {
+      console.error(`Error: ${error.message}`);
+      process.exit(ENONIC_EXIT_CODES.INVALID_INPUT);
+    }
+    if (flags.sarif) {
+      console.log(JSON.stringify(enonicReportToSarif(report), null, 2));
+    } else if (flags.markdown) {
+      process.stdout.write(enonicReportToMarkdown(report));
+    } else if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `Enonic MCP preflight: ${report.target} | Status=${report.passed ? 'PASS' : 'FAIL'}`
+      );
+      console.log(
+        `Scanned: ${report.counts.descriptors} descriptor(s), ${report.counts.controllers} controller(s)`
+      );
+      console.log(
+        `Summary: CRITICAL=${report.summary.CRITICAL} HIGH=${report.summary.HIGH} MEDIUM=${report.summary.MEDIUM} LOW=${report.summary.LOW}`
+      );
+      for (const item of report.findings) {
+        console.log(`- [${item.severity}] ${item.ruleId} (${item.path}): ${item.message}`);
+        console.log(`  Fix: ${item.remediation}`);
+      }
+    }
+    process.exit(report.passed ? ENONIC_EXIT_CODES.OK : ENONIC_EXIT_CODES.SECURITY_VIOLATION);
+  }
+
+  if (cmd === 'audit-enonic-acceptance') {
+    const target = positional[1];
+    if (!target) {
+      console.error('Error: missing JSON acceptance evidence path');
+      process.exit(ENONIC_ACCEPTANCE_EXIT_CODES.INVALID_INPUT);
+    }
+    let evidence;
+    try {
+      evidence = JSON.parse(fs.readFileSync(target, 'utf8'));
+    } catch (error) {
+      console.error(`Error: invalid acceptance evidence JSON: ${error.message}`);
+      process.exit(ENONIC_ACCEPTANCE_EXIT_CODES.INVALID_INPUT);
+    }
+    let report;
+    try {
+      report = validateEnonicAcceptanceEvidence(evidence);
+    } catch (error) {
+      console.error(`Error: ${error.message}`);
+      process.exit(ENONIC_ACCEPTANCE_EXIT_CODES.INVALID_INPUT);
+    }
+    if (flags.sarif) {
+      console.log(JSON.stringify(acceptanceReportToSarif(report), null, 2));
+    } else if (flags.markdown) {
+      process.stdout.write(acceptanceReportToMarkdown(report));
+    } else if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`Enonic MCP acceptance evidence: ${report.target} | Status=${report.passed ? 'PASS' : 'FAIL'}`);
+      console.log(`Summary: CRITICAL=${report.summary.CRITICAL} HIGH=${report.summary.HIGH} MEDIUM=${report.summary.MEDIUM} LOW=${report.summary.LOW}`);
+      for (const check of report.checks) console.log(`- [${check.status.toUpperCase()}] ${check.id}: ${check.message}`);
+      for (const item of report.findings) console.log(`  Finding: [${item.severity}] ${item.ruleId} (${item.path}): ${item.message}`);
+    }
+    process.exit(report.passed ? ENONIC_ACCEPTANCE_EXIT_CODES.OK : ENONIC_ACCEPTANCE_EXIT_CODES.SECURITY_VIOLATION);
   }
 
   if (cmd === 'audit-rules') {

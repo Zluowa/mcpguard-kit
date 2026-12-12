@@ -30,7 +30,44 @@ npx --yes github:Zluowa/mcpguard-kit audit-rules . --max-tokens 4000
 
 # Run budget & ping-pong loop circuit breaker against agent JSONL logs
 npx --yes github:Zluowa/mcpguard-kit circuit-break agent-runs.jsonl --max-usd 5.00 --max-pingpong 4
+
+# Preflight an Enonic XP MCP contribution (descriptor + colocated controller)
+npx --yes github:Zluowa/mcpguard-kit audit-enonic . --sarif > enonic-mcp.sarif
 ```
+
+### Enonic XP MCP contribution preflight
+
+`audit-enonic` checks the static contribution contract described by Enonic XP:
+`mcp/<group>/<group>.yaml` (or `.yml`) plus a colocated `.js` controller. It
+requires an explicit `allow` policy, named and non-duplicated tools, and an
+`execute(name, args)` controller entry point. It also rejects credential
+literals, shell/dynamic-code escapes, and outbound network calls in the
+controller. The command is deterministic and network-free; it does not claim
+runtime audit logging, OAuth interoperability, metrics, or cluster/context
+isolation. Those remain Enonic integration and production acceptance gates.
+
+Use `--json`, `--sarif`, or `--markdown` for machine-readable evidence. Exit
+`0` means no CRITICAL/HIGH static finding; exit `4` requests review.
+
+### Enonic XP production-acceptance evidence (redacted, offline)
+
+When an Enonic staging or production test run has produced **redacted** evidence,
+`audit-enonic-acceptance` checks the acceptance envelope without contacting XP or
+an OAuth provider:
+
+```bash
+npx --yes github:Zluowa/mcpguard-kit audit-enonic-acceptance acceptance.json --markdown
+```
+
+The JSON contract (`enonic-mcp-production-acceptance-evidence-v1`) covers seven
+deterministic gates: structured audit records, fail-closed denial, request/denial/
+error counters, cluster configuration consistency, two-context isolation, and
+OAuth discovery/token-exchange checks (HTTPS, status, audience, state and
+PKCE-S256). Use `[REDACTED]` for credentials before sharing the file. A passing
+report validates the supplied evidence shape; it does not claim that MCPGuard
+performed the runtime test or that the target is secure in production. See the
+ready-to-copy [`examples/enonic-acceptance-safe.json`](examples/enonic-acceptance-safe.json)
+fixture for the exact fields.
 
 ### Registry-free fallback (no npm login)
 
