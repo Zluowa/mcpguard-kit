@@ -1,0 +1,69 @@
+{
+  "contract": "enonic-mcp-production-acceptance-evidence-v1",
+  "target": "enonic-xp-mcp-staging",
+  "capturedAt": "2026-12-12T02:30:00Z",
+  "environment": "staging",
+  "logs": [
+    {
+      "timestamp": "2026-12-12T02:29:00Z",
+      "requestId": "req-001",
+      "outcome": "allow",
+      "tool": "content.search",
+      "actor": "oauth-client:ci",
+      "contextId": "tenant-a",
+      "clusterNode": "node-a",
+      "authorization": "Bearer [REDACTED]"
+    },
+    {
+      "timestamp": "2026-12-12T02:29:01Z",
+      "requestId": "req-002",
+      "outcome": "deny",
+      "tool": "content.publish",
+      "actor": "oauth-client:ci",
+      "contextId": "tenant-b",
+      "clusterNode": "node-b",
+      "authorization": "[REDACTED]"
+    }
+  ],
+  "safety": {
+    "failureMode": "closed",
+    "unauthorized": {
+      "status": 403,
+      "allowed": false,
+      "sampleCount": 3
+    }
+  },
+  "metrics": {
+    "counters": {
+      "mcp_requests_total": 12,
+      "mcp_denied_total": 2,
+      "mcp_errors_total": 0
+    }
+  },
+  "isolation": {
+    "cluster": {
+      "nodes": ["node-a", "node-b"],
+      "consistentConfiguration": true
+    },
+    "context": {
+      "sampledContexts": 2,
+      "crossContextAccesses": 0,
+      "crossTenantAccesses": 0
+    }
+  },
+  "oauth": {
+    "discovery": {
+      "issuer": "https://auth.example.test/realms/enonic",
+      "authorizationEndpoint": "https://auth.example.test/authorize",
+      "tokenEndpoint": "https://auth.example.test/token",
+      "authorizationEndpointStatus": 200,
+      "tokenEndpointStatus": 200
+    },
+    "tokenExchange": {
+      "status": 200,
+      "audienceChecked": true,
+      "stateChecked": true,
+      "pkceS256": true
+    }
+  }
+}

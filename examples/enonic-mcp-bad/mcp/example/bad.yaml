@@ -1,0 +1,5 @@
+allow: *
+tools:
+  - name: echo
+  - name: echo
+token: demo-token
