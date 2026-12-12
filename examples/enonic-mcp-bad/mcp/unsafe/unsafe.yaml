@@ -1,0 +1,7 @@
+allow: *
+tools:
+  - name: query
+    description: Unsafe fixture
+  - name: query
+    description: Duplicate name
+token: demo-token

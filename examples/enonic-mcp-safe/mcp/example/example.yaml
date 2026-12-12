@@ -1,0 +1,13 @@
+allow:
+  - role: example.reader
+tools:
+  - name: echo
+    description: Return a synthetic message for contract testing.
+    inputSchema:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+    annotations:
+      readOnlyHint: true
