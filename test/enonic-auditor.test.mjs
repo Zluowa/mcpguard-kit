@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  auditEnonicMcp,
+  discoverEnonicResources,
+  enonicReportToSarif,
+  enonicReportToMarkdown,
+} from '../src/enonic-auditor.mjs';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const EXAMPLES = path.join(ROOT, '..', 'examples');
+
+test('safe Enonic contribution passes static contract checks', () => {
+  const root = path.join(EXAMPLES, 'enonic-mcp-safe');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, true);
+  assert.deepEqual(report.counts, { descriptors: 1, controllers: 1 });
+  assert.deepEqual(report.summary, { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 });
+  assert.equal(report.findings.length, 0);
+});
+
+test('unsafe contribution fails without echoing token values', () => {
+  const root = path.join(EXAMPLES, 'enonic-mcp-bad');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, false);
+  assert.ok(report.summary.HIGH >= 4);
+  const text = JSON.stringify(report);
+  assert.equal(text.includes('demo-token'), false);
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_ALLOW_WILDCARD'));
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_CONTROLLER_NETWORK'));
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_PLAINTEXT_HTTP'));
+});
+
+test('resource discovery follows mcp/group/stem convention', () => {
+  const root = path.join(EXAMPLES, 'enonic-mcp-safe');
+  const { descriptors } = discoverEnonicResources(root);
+  assert.equal(descriptors[0].rel, 'mcp/example/example.yaml');
+  assert.equal(descriptors[0].controller.rel, 'mcp/example/example.js');
+});
+
+test('SARIF and Markdown preserve limitations and finding locations', () => {
+  const report = auditEnonicMcp(path.join(EXAMPLES, 'enonic-mcp-bad'));
+  const sarif = enonicReportToSarif(report);
+  assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.runs[0].tool.driver.version, '1.3.0');
+  assert.ok(sarif.runs[0].results.some((item) => item.ruleId === 'ENONIC_CONTROLLER_NETWORK'));
+  assert.match(enonicReportToMarkdown(report), /runtime audit logs/);
+});
+
+test('missing controller is a deterministic high finding', () => {
+  const root = fs.mkdtempSync(path.join(ROOT, 'tmp-enonic-'));
+  const descriptor = path.join(root, 'mcp', 'missing', 'missing.yaml');
+  fs.mkdirSync(path.dirname(descriptor), { recursive: true });
+  fs.writeFileSync(descriptor, 'allow:\n  - role: reader\ntools:\n  - name: echo\n', 'utf8');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, false);
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_CONTROLLER_MISSING'));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('CLI exposes deterministic exit codes and SARIF output', () => {
+  const cli = path.join(ROOT, '..', 'cli', 'mcpguard.mjs');
+  const safe = spawnSync(process.execPath, [cli, 'audit-enonic', path.join(EXAMPLES, 'enonic-mcp-safe'), '--json'], { encoding: 'utf8' });
+  assert.equal(safe.status, 0);
+  assert.equal(JSON.parse(safe.stdout).passed, true);
+  const bad = spawnSync(process.execPath, [cli, 'audit-enonic', path.join(EXAMPLES, 'enonic-mcp-bad'), '--sarif'], { encoding: 'utf8' });
+  assert.equal(bad.status, 4);
+  assert.equal(JSON.parse(bad.stdout).version, '2.1.0');
+});
