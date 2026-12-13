@@ -62,6 +62,48 @@ test('missing controller is a deterministic high finding', () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('missing inputSchema is a deterministic high finding', () => {
+  const root = fs.mkdtempSync(path.join(ROOT, 'tmp-enonic-schema-'));
+  const descriptor = path.join(root, 'mcp', 'schema', 'schema.yaml');
+  const controller = path.join(root, 'mcp', 'schema', 'schema.js');
+  fs.mkdirSync(path.dirname(descriptor), { recursive: true });
+  fs.writeFileSync(descriptor, 'allow:\n  - role: reader\ntools:\n  - name: echo\n    description: Echo\n', 'utf8');
+  fs.writeFileSync(controller, 'export function execute(name, args) { return { content: [{ type: \'text\', text: JSON.stringify(args) }] }; }\n', 'utf8');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, false);
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_INPUT_SCHEMA_MISSING'));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('iteration-one descriptor accepts optional allow and CommonJS controller export', () => {
+  const root = fs.mkdtempSync(path.join(ROOT, 'tmp-enonic-commonjs-'));
+  const descriptor = path.join(root, 'mcp', 'chucknorris', 'chucknorris.yaml');
+  const controller = path.join(root, 'mcp', 'chucknorris', 'chucknorris.js');
+  fs.mkdirSync(path.dirname(descriptor), { recursive: true });
+  fs.writeFileSync(descriptor, 'kind: MCP\ntools:\n  - name: fact\n    inputSchema:\n      type: object\n', 'utf8');
+  fs.writeFileSync(controller, 'exports.execute = function (name, args, context) { if (context) context.progress(1, 1, \'done\'); return { content: [{ type: \'text\', text: \'ok\' }] }; };\n', 'utf8');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, true);
+  assert.deepEqual(report.summary, { CRITICAL: 0, HIGH: 0, MEDIUM: 1, LOW: 0 });
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_ALLOW_MISSING'));
+  assert.equal(report.findings.some((item) => item.ruleId === 'ENONIC_CONTROLLER_EXPORT'), false);
+  assert.equal(report.findings.some((item) => item.ruleId === 'ENONIC_CONTROLLER_ESCAPE'), false);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('nested property named inputSchema does not satisfy the tool field', () => {
+  const root = fs.mkdtempSync(path.join(ROOT, 'tmp-enonic-nested-schema-'));
+  const descriptor = path.join(root, 'mcp', 'nested', 'nested.yaml');
+  const controller = path.join(root, 'mcp', 'nested', 'nested.js');
+  fs.mkdirSync(path.dirname(descriptor), { recursive: true });
+  fs.writeFileSync(descriptor, 'allow:\n  - role: reader\ntools:\n  - name: echo\n    properties:\n      inputSchema: string\n', 'utf8');
+  fs.writeFileSync(controller, 'export function execute(name, args) { return { content: [{ type: \'text\', text: JSON.stringify(args) }] }; }\n', 'utf8');
+  const report = auditEnonicMcp(root);
+  assert.equal(report.passed, false);
+  assert.ok(report.findings.some((item) => item.ruleId === 'ENONIC_INPUT_SCHEMA_MISSING'));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('CLI exposes deterministic exit codes and SARIF output', () => {
   const cli = path.join(ROOT, '..', 'cli', 'mcpguard.mjs');
   const safe = spawnSync(process.execPath, [cli, 'audit-enonic', path.join(EXAMPLES, 'enonic-mcp-safe'), '--json'], { encoding: 'utf8' });

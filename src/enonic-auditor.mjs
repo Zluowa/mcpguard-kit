@@ -19,7 +19,7 @@ export const ENONIC_EXIT_CODES = Object.freeze({
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage']);
 const RESOURCE_RE = /(?:^|[/\\])mcp[/\\]([^/\\]+)[/\\]([^/\\]+)\.(yaml|yml)$/i;
 const SECRET_FIELD_RE = /(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|authorization)/i;
-const DANGEROUS_CONTROLLER_RE = /\b(?:child_process|spawn|execFile|eval|Function\s*\(|process\.env|runAs|sudo)\b/i;
+const DANGEROUS_CONTROLLER_RE = /\b(?:child_process|spawn|execFile|eval|runAs|sudo)\b|\bprocess\.env\b|\bFunction\s*\(/;
 const NETWORK_CONTROLLER_RE = /\b(?:fetch|XMLHttpRequest|WebSocket|http\.request|https\.request)\s*\(/i;
 
 function finding({ ruleId, severity, path: findingPath, message, remediation }) {
@@ -62,7 +62,9 @@ function parseDescriptorShape(raw) {
   const tools = [];
   let inTools = false;
   let currentTool = null;
-  for (const original of lines) {
+  let currentToolIndent = -1;
+  let currentToolFieldIndent = -1;
+  for (const [index, original] of lines.entries()) {
     const line = original.replace(/\s+$/, '');
     if (!line.trim()) continue;
     const indent = line.length - line.trimStart().length;
@@ -72,16 +74,33 @@ function parseDescriptorShape(raw) {
       topKeys.add(top[1]);
       inTools = top[1] === 'tools';
       currentTool = null;
+      currentToolIndent = -1;
+      currentToolFieldIndent = -1;
       continue;
     }
     if (inTools && /^-\s+name\s*:\s*/.test(trimmed)) {
       const value = trimmed.replace(/^-\s+name\s*:\s*/, '');
-      currentTool = { name: unquote(value), line: lines.indexOf(original) + 1 };
+      currentTool = { name: unquote(value), line: index + 1, hasInputSchema: false };
+      currentToolIndent = indent;
+      currentToolFieldIndent = -1;
       tools.push(currentTool);
       continue;
     }
-    if (inTools && currentTool && /^name\s*:\s*/.test(trimmed) && indent > 0) {
+    if (inTools && currentTool && indent <= currentToolIndent && /^-\s+/.test(trimmed)) {
+      currentTool = null;
+      currentToolIndent = -1;
+      currentToolFieldIndent = -1;
+      continue;
+    }
+    if (inTools && currentTool && currentToolFieldIndent === -1 && indent > currentToolIndent) {
+      currentToolFieldIndent = indent;
+    }
+    const directToolField = indent === currentToolFieldIndent;
+    if (inTools && currentTool && directToolField && /^name\s*:\s*/.test(trimmed)) {
       currentTool.name = unquote(trimmed.replace(/^name\s*:\s*/, ''));
+    }
+    if (inTools && currentTool && directToolField && /^inputSchema\s*:/i.test(trimmed)) {
+      currentTool.hasInputSchema = true;
     }
   }
   return { lines, topKeys, tools };
@@ -114,9 +133,9 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
   }
   if (!shape.topKeys.has('allow')) {
     addFinding(findings, {
-      ruleId: 'ENONIC_ALLOW_MISSING', severity: 'HIGH', path: base,
-      message: 'Descriptor has no top-level allow policy.',
-      remediation: 'Declare an explicit allow list for the contribution; do not rely on implicit administrator access.',
+      ruleId: 'ENONIC_ALLOW_MISSING', severity: 'MEDIUM', path: base,
+      message: 'Descriptor omits the optional top-level allow policy.',
+      remediation: 'Declare an explicit allow list when the contribution needs iteration-2 access enforcement.',
     });
   } else if (/^\s*allow\s*:\s*(?:\*|all|true)\s*$/im.test(raw)) {
     addFinding(findings, {
@@ -155,6 +174,13 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
     } else {
       names.add(tool.name);
     }
+    if (tool.name && !tool.hasInputSchema) {
+      addFinding(findings, {
+        ruleId: 'ENONIC_INPUT_SCHEMA_MISSING', severity: 'HIGH', path: `${base}:${tool.line}`,
+        message: `Tool "${tool.name}" has no inputSchema declaration.`,
+        remediation: 'Declare a standard MCP inputSchema for every tool so XP and clients can validate arguments explicitly.',
+      });
+    }
   }
   scanSecrets(raw, base, findings);
   if (SECRET_FIELD_RE.test(raw) && /:\s*[^${}\s][^\n]*/i.test(raw)) {
@@ -168,7 +194,11 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
 
 function inspectController(relPath, raw, findings) {
   const base = relPath.replace(/\\/g, '/');
-  if (!/\bexecute\s*\(/.test(raw) || !/\bexecute\s*[,}]|export\s+(?:async\s+)?function\s+execute/.test(raw)) {
+  const hasExecuteExport = /\bexports\.execute\s*=\s*(?:async\s+)?function\b/.test(raw)
+    || /\bmodule\.exports\.execute\s*=\s*(?:async\s+)?function\b/.test(raw)
+    || /\bexport\s+(?:async\s+)?function\s+execute\s*\(/.test(raw)
+    || /\b(?:export\s+)?(?:const|let|var)\s+execute\s*=/.test(raw);
+  if (!hasExecuteExport) {
     addFinding(findings, {
       ruleId: 'ENONIC_CONTROLLER_EXPORT', severity: 'HIGH', path: base,
       message: 'Controller does not expose the contract execute(name, args) entry point.',
