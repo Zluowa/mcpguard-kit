@@ -19,7 +19,7 @@ export const ENONIC_EXIT_CODES = Object.freeze({
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage']);
 const RESOURCE_RE = /(?:^|[/\\])mcp[/\\]([^/\\]+)[/\\]([^/\\]+)\.(yaml|yml)$/i;
 const SECRET_FIELD_RE = /(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|authorization)/i;
-const DANGEROUS_CONTROLLER_RE = /\b(?:child_process|spawn|execFile|eval|Function\s*\(|process\.env|runAs|sudo)\b/i;
+const DANGEROUS_CONTROLLER_RE = /\b(?:child_process|spawn|execFile|eval|runAs|sudo)\b|\bprocess\.env\b|\bFunction\s*\(/;
 const NETWORK_CONTROLLER_RE = /\b(?:fetch|XMLHttpRequest|WebSocket|http\.request|https\.request)\s*\(/i;
 
 function finding({ ruleId, severity, path: findingPath, message, remediation }) {
@@ -133,9 +133,9 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
   }
   if (!shape.topKeys.has('allow')) {
     addFinding(findings, {
-      ruleId: 'ENONIC_ALLOW_MISSING', severity: 'HIGH', path: base,
-      message: 'Descriptor has no top-level allow policy.',
-      remediation: 'Declare an explicit allow list for the contribution; do not rely on implicit administrator access.',
+      ruleId: 'ENONIC_ALLOW_MISSING', severity: 'MEDIUM', path: base,
+      message: 'Descriptor omits the optional top-level allow policy.',
+      remediation: 'Declare an explicit allow list when the contribution needs iteration-2 access enforcement.',
     });
   } else if (/^\s*allow\s*:\s*(?:\*|all|true)\s*$/im.test(raw)) {
     addFinding(findings, {
@@ -194,7 +194,11 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
 
 function inspectController(relPath, raw, findings) {
   const base = relPath.replace(/\\/g, '/');
-  if (!/\bexecute\s*\(/.test(raw) || !/\bexecute\s*[,}]|export\s+(?:async\s+)?function\s+execute/.test(raw)) {
+  const hasExecuteExport = /\bexports\.execute\s*=\s*(?:async\s+)?function\b/.test(raw)
+    || /\bmodule\.exports\.execute\s*=\s*(?:async\s+)?function\b/.test(raw)
+    || /\bexport\s+(?:async\s+)?function\s+execute\s*\(/.test(raw)
+    || /\b(?:export\s+)?(?:const|let|var)\s+execute\s*=/.test(raw);
+  if (!hasExecuteExport) {
     addFinding(findings, {
       ruleId: 'ENONIC_CONTROLLER_EXPORT', severity: 'HIGH', path: base,
       message: 'Controller does not expose the contract execute(name, args) entry point.',
