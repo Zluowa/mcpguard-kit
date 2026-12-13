@@ -62,7 +62,9 @@ function parseDescriptorShape(raw) {
   const tools = [];
   let inTools = false;
   let currentTool = null;
-  for (const original of lines) {
+  let currentToolIndent = -1;
+  let currentToolFieldIndent = -1;
+  for (const [index, original] of lines.entries()) {
     const line = original.replace(/\s+$/, '');
     if (!line.trim()) continue;
     const indent = line.length - line.trimStart().length;
@@ -72,16 +74,33 @@ function parseDescriptorShape(raw) {
       topKeys.add(top[1]);
       inTools = top[1] === 'tools';
       currentTool = null;
+      currentToolIndent = -1;
+      currentToolFieldIndent = -1;
       continue;
     }
     if (inTools && /^-\s+name\s*:\s*/.test(trimmed)) {
       const value = trimmed.replace(/^-\s+name\s*:\s*/, '');
-      currentTool = { name: unquote(value), line: lines.indexOf(original) + 1 };
+      currentTool = { name: unquote(value), line: index + 1, hasInputSchema: false };
+      currentToolIndent = indent;
+      currentToolFieldIndent = -1;
       tools.push(currentTool);
       continue;
     }
-    if (inTools && currentTool && /^name\s*:\s*/.test(trimmed) && indent > 0) {
+    if (inTools && currentTool && indent <= currentToolIndent && /^-\s+/.test(trimmed)) {
+      currentTool = null;
+      currentToolIndent = -1;
+      currentToolFieldIndent = -1;
+      continue;
+    }
+    if (inTools && currentTool && currentToolFieldIndent === -1 && indent > currentToolIndent) {
+      currentToolFieldIndent = indent;
+    }
+    const directToolField = indent === currentToolFieldIndent;
+    if (inTools && currentTool && directToolField && /^name\s*:\s*/.test(trimmed)) {
       currentTool.name = unquote(trimmed.replace(/^name\s*:\s*/, ''));
+    }
+    if (inTools && currentTool && directToolField && /^inputSchema\s*:/i.test(trimmed)) {
+      currentTool.hasInputSchema = true;
     }
   }
   return { lines, topKeys, tools };
@@ -154,6 +173,13 @@ function inspectDescriptor(relPath, group, stem, raw, findings) {
       });
     } else {
       names.add(tool.name);
+    }
+    if (tool.name && !tool.hasInputSchema) {
+      addFinding(findings, {
+        ruleId: 'ENONIC_INPUT_SCHEMA_MISSING', severity: 'HIGH', path: `${base}:${tool.line}`,
+        message: `Tool "${tool.name}" has no inputSchema declaration.`,
+        remediation: 'Declare a standard MCP inputSchema for every tool so XP and clients can validate arguments explicitly.',
+      });
     }
   }
   scanSecrets(raw, base, findings);
