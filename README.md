@@ -7,6 +7,8 @@
 [![Node.js](https://img.shields.io/badge/Node.js-24%2B%20%7C%20Zero%20Deps-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![SARIF 2.1.0](https://img.shields.io/badge/SARIF-2.1.0%20Code%20Scanning-1f6feb)](https://docs.github.com/en/code-security/code-scanning)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Zluowa/mcpguard-kit)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zluowa-mcpguard-kit-d0a93220/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zluowa-mcpguard-kit-d0a93220)
+
 
 **Zero-dependency Node.js AI Agent Security & Cost Gate** — audit MCP configurations (`mcp.json` / JSONC), AI agent rules & skills (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `SKILL.md`), and agent spend/loop logs in milliseconds with **zero LLM calls** and **deterministic exit codes**.
 
